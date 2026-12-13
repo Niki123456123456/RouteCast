@@ -7,11 +7,13 @@ export type Sample = {
   coordinate: Coordinate;
 };
 export type Direction = 'forward' | 'reverse';
+type DirectionArrow = { coordinate: Coordinate; heading: number };
 export type Route = {
   id: string;
   name: string;
   legs: [endMeters: number, forwardBearing: number, reverseBearing: number][];
   paths: Coordinate[][];
+  arrows: Record<Direction, DirectionArrow[]>;
 } & Record<Direction, Sample[]>;
 
 export const routes = data as Route[];

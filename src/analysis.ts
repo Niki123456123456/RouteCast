@@ -26,10 +26,9 @@ export type WindProfile = {
   peak: number;
 };
 
-export type SampleResult = {
+type ForecastSample = {
   sample: Sample;
   weather: Weather;
-  arrival: number;
 };
 
 export type WindSpan = {
@@ -49,7 +48,6 @@ export type Ride = {
   wetKm: number;
   rainMm: number;
   score: number;
-  samples: SampleResult[];
 };
 
 export type RouteResult = {
@@ -88,7 +86,7 @@ function classifyWind(along: number, side: number): WindKind {
 export function analyse(route: Route, direction: Direction, start: number, speed: number, forecast: Forecast): Ride | null {
   const length = routeLength(route);
   const halfway = length / 2;
-  const samples: SampleResult[] = [];
+  const samples: ForecastSample[] = [];
   const windSpans: WindSpan[] = [];
   const metersPerBin = length / WIND_BINS;
   const bins: WindBin[] = Array.from({ length: WIND_BINS }, () => ({ mean: 0, head: 0, tail: 0 }));
@@ -111,7 +109,7 @@ export function analyse(route: Route, direction: Direction, start: number, speed
     if (weather.precipitationRate > 0) wetMeters += meters;
     rainMm += meters * metersToHours * weather.rainRate;
     precipitationMm += meters * metersToHours * weather.precipitationRate;
-    samples.push({ sample, weather, arrival });
+    samples.push({ sample, weather });
     sectionStart = sample.end;
   }
 
@@ -164,7 +162,7 @@ export function analyse(route: Route, direction: Direction, start: number, speed
   }
 
   return {
-    route, direction, start, samples, rainMm, windSpans,
+    route, direction, start, rainMm, windSpans,
     windProfile: { bins, peak: Math.max(...bins.map(({ head, tail }) => Math.max(head, -tail))) },
     rainKm: rainMeters / 1000,
     wetKm: wetMeters / 1000,

@@ -12,7 +12,8 @@ const parser = new XMLParser({
   isArray: (name) => ['trk', 'trkseg', 'trkpt', 'rte', 'rtept'].includes(name),
 });
 const radians = Math.PI / 180;
-const interval = 5000;
+const weatherInterval = 5000;
+const arrowInterval = 2000;
 
 function distance(a, b) {
   const dLat = (b[0] - a[0]) * radians;
@@ -47,7 +48,7 @@ function indexedPaths(paths) {
   }).filter((line) => line.length > 1);
 }
 
-function atDistance(line, meters) {
+function edgeAtDistance(line, meters) {
   let low = 0;
   let high = line.length - 1;
   while (low + 1 < high) {
@@ -55,8 +56,10 @@ function atDistance(line, meters) {
     if (line[mid].at <= meters) low = mid;
     else high = mid;
   }
-  const a = line[low];
-  const b = line[high];
+  return [line[low], line[high]];
+}
+
+function interpolate(a, b, meters) {
   const ratio = (meters - a.at) / (b.at - a.at);
   return a.coordinate.map((value, i) => value + ratio * (b.coordinate[i] - value));
 }
@@ -65,14 +68,25 @@ const rounded = (coordinate) => coordinate.map((value) => Number(value.toFixed(5
 
 function prepareSamples(indexed, total) {
   const sampleDistances = [];
-  for (let at = 0; at < total; at += interval) sampleDistances.push(at);
+  for (let at = 0; at < total; at += weatherInterval) sampleDistances.push(at);
   sampleDistances.push(total);
 
   return sampleDistances.map((at, i) => {
     const end = i === sampleDistances.length - 1 ? total : (at + sampleDistances[i + 1]) / 2;
     const samplePath = indexed.find((line) => line.at(-1).at >= at);
-    return { at, end, coordinate: rounded(atDistance(samplePath, at)) };
+    const [a, b] = edgeAtDistance(samplePath, at);
+    return { at, end, coordinate: rounded(interpolate(a, b, at)) };
   });
+}
+
+function prepareArrows(indexed, total) {
+  const arrows = [];
+  for (let at = arrowInterval; at < total; at += arrowInterval) {
+    const line = indexed.find((path) => path.at(-1).at > at);
+    const [a, b] = edgeAtDistance(line, at);
+    arrows.push({ coordinate: interpolate(a, b, at), heading: bearing(a.coordinate, b.coordinate) });
+  }
+  return arrows;
 }
 
 function readRoute(file) {
@@ -110,6 +124,7 @@ function readRoute(file) {
     name,
     legs,
     paths: forward.map((line) => line.map((point) => point.coordinate)),
+    arrows: { forward: prepareArrows(forward, total), reverse: prepareArrows(reverse, total) },
     forward: prepareSamples(forward, total),
     reverse: prepareSamples(reverse, total),
   };

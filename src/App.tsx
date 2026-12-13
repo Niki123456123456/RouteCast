@@ -345,7 +345,7 @@ function Planner() {
               <View style={s.mapTitleRow}>
                 <View style={s.grow}>
                   <Text accessibilityRole="header" style={s.sectionTitle}>Streckenkarte</Text>
-                  <Text style={s.small}>{selected.route.name} · Wind je GPX-Abschnitt · Wetterpunkte alle 5 km</Text>
+                  <Text style={s.small}>{selected.route.name} · Richtungspfeile alle 2 km</Text>
                 </View>
               </View>
               <View style={s.directionRow}>

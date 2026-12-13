@@ -77,7 +77,7 @@ export async function loadForecast(day: string, signal: AbortSignal, refresh = f
   return entry;
 }
 
-export type Weather = { north: number; east: number; speed: number; from: number; rainRate: number; precipitationRate: number };
+export type Weather = { north: number; east: number; rainRate: number; precipitationRate: number };
 
 export function weatherAt(forecast: Forecast, coordinate: Coordinate, milliseconds: number): Weather | null {
   const series = forecast.get(weatherKey(coordinate));
@@ -104,8 +104,7 @@ export function weatherAt(forecast: Forecast, coordinate: Coordinate, millisecon
   // Total precipitation also includes showers and the water equivalent of snow (7 cm ≈ 10 mm).
   const liquid = Math.min(precipitation, Math.max(rain, precipitation - snowfall / 0.7));
   return {
-    north, east, from: (Math.atan2(east, north) * 180 / Math.PI + 360) % 360,
-    speed: Math.hypot(north, east),
+    north, east,
     rainRate: liquid * 4,
     precipitationRate: precipitation * 4,
   };

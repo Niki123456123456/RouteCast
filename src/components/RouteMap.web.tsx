@@ -10,7 +10,7 @@ export default function RouteMap({ payload }: { payload: MapPayload }) {
   return (
     <iframe
       ref={frame}
-      title="Streckenkarte mit Wetter-Messpunkten"
+      title="Streckenkarte mit Richtungspfeilen"
       srcDoc={mapHtml}
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       onLoad={draw}

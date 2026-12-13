@@ -23,7 +23,7 @@ Der lokale Hintergrunddienst auf diesem Mac stellt den Web-Export unter `http://
 
 RouteCast bewertet beide Richtungen zum gewählten Startzeitpunkt. Die Wetterdaten stammen von den 5-km-Messpunkten zur geschätzten Ankunftszeit. Zwischen den Messpunkten interpoliert RouteCast den Windvektor und projiziert ihn auf die Fahrtrichtung zwischen je zwei originalen GPX-Punkten. Die Diagramme zeigen die Windkomponente in Fahrtrichtung in km/h über der Streckendistanz. Positive Werte stehen für Gegenwind, negative für Rückenwind. Die kräftigen Flächen zeigen das Abschnittsmittel, die hellen Flächen die Spitzen. Regenkilometer und Regenmenge sind Schätzungen entlang der Strecke. Die Bewertung bevorzugt Gegenwind in der ersten Hälfte, Rückenwind in der zweiten Hälfte und wenig Niederschlag. Zeitvorschläge prüfen ±30 und ±60 Minuten innerhalb der frühesten Abfahrtszeiten. Am Wochenende vergleicht die App die noch verfügbaren Starts am Vormittag und Mittag.
 
-Die Leaflet-Karte färbt den Wind entlang der originalen GPX-Teilabschnitte. Der blaue Rand markiert Niederschlag gemäß den Wetter-Messpunkten.
+Die Leaflet-Karte färbt den Wind entlang der originalen GPX-Teilabschnitte. Pfeile zeigen alle 2 km die gewählte Fahrtrichtung. Der blaue Rand markiert Niederschlag gemäß den Wetter-Messpunkten.
 
 ## Web-Export und GitHub Pages
 
