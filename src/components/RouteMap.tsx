@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { attributionLinks, mapHtml } from './mapDocument';
-import type { MapPayload } from './mapDocument';
+import type { RouteMapProps } from './mapDocument';
 
 const source = { html: mapHtml };
 
-export default function RouteMap({ payload }: { payload: MapPayload }) {
+export default function RouteMap({ payload }: RouteMapProps) {
   const browser = useRef<WebView<unknown>>(null);
   const draw = () => browser.current?.injectJavaScript(`window.drawRoute?.(${JSON.stringify(payload)}); true;`);
   useEffect(draw, [payload]);

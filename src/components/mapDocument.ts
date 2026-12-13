@@ -82,6 +82,13 @@ export function mapPayload(route: Route, direction: Direction, ride: Ride | null
 }
 
 export type MapPayload = ReturnType<typeof mapPayload>;
+export type MapViewport = {
+  top: number;
+  right: number;
+  bottom: number;
+  controlsTop: number;
+};
+export type RouteMapProps = { payload: MapPayload; viewport?: MapViewport };
 
 export const mapHtml = `<!doctype html>
 <html lang="de">
@@ -104,9 +111,11 @@ export const mapHtml = `<!doctype html>
     .direction-arrow span::before { width: 19px; height: 19px; background: white; }
     .direction-arrow span::after { width: 14px; height: 14px; background: #173b3b; }
     .leaflet-bar a { color: #163632; }
-    .fit { position: absolute; top: 83px; left: 10px; height: 32px; width: 32px; z-index: 500;
+    .leaflet-top.leaflet-left { top: var(--routecast-controls-top, 0px); }
+    .fit { position: absolute; top: calc(83px + var(--routecast-controls-top, 0px)); left: 10px; height: 32px; width: 32px; z-index: 500;
       border: 2px solid #0003; background: white; border-radius: 4px; cursor: pointer; font-size: 17px; color: #163632; }
-    .map-status { position: absolute; top: 10px; right: 10px; z-index: 500; background: #fffe;
+    .map-status { position: absolute; top: calc(10px + var(--routecast-status-top, 0px));
+      right: calc(10px + var(--routecast-status-right, 0px)); z-index: 500; background: #fffe;
       border-radius: 5px; padding: 5px 8px; color: #315451; font: 12px system-ui, sans-serif; pointer-events: none; }
   </style>
 </head>
@@ -160,8 +169,18 @@ export const mapHtml = `<!doctype html>
     const geometry = L.featureGroup().addTo(map);
     const markers = L.layerGroup().addTo(map);
     let routeId;
+    let viewport;
     const fit = () => {
-      if (geometry.getLayers().length) map.fitBounds(geometry.getBounds(), { padding: [32, 30], maxZoom: 15 });
+      if (!geometry.getLayers().length) return;
+      const { x: width, y: height } = map.getSize();
+      const top = viewport?.top ?? 0;
+      const bottom = viewport?.bottom ?? 0;
+      const scale = top + bottom ? Math.min(1, Math.max(0, height - 155) / (top + bottom)) : 1;
+      map.fitBounds(geometry.getBounds(), {
+        paddingTopLeft: [32, 30 + top * scale],
+        paddingBottomRight: [32 + Math.min(viewport?.right ?? 0, Math.max(0, width - 190)), 30 + bottom * scale],
+        maxZoom: 15,
+      });
     };
     document.getElementById('fit').addEventListener('click', fit);
 
@@ -207,7 +226,19 @@ export const mapHtml = `<!doctype html>
       }
     };
     window.addEventListener('message', (event) => {
-      if (event.source === parent && event.data?.type === 'routecast-map') window.drawRoute(event.data.payload);
+      if (event.source !== parent) return;
+      if (event.data?.type === 'routecast-map') window.drawRoute(event.data.payload);
+      if (event.data?.type === 'routecast-viewport') {
+        const next = event.data.viewport;
+        if (viewport && ['top', 'right', 'bottom', 'controlsTop'].every((side) => viewport[side] === next[side])) return;
+        viewport = next;
+        const root = document.documentElement.style;
+        root.setProperty('--routecast-controls-top', viewport.controlsTop + 'px');
+        root.setProperty('--routecast-status-top', viewport.top + 'px');
+        root.setProperty('--routecast-status-right', viewport.right + 'px');
+        map.scrollWheelZoom.enable();
+        fit();
+      }
     });
   </script>
 </body>

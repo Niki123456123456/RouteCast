@@ -1,12 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  Linking, Pressable, ScrollView, StatusBar,
+  Linking, Platform, Pressable, ScrollView, StatusBar,
   Text, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import DepartureSlider from './components/DepartureSlider';
 import RouteMap from './components/RouteMap';
+import WebMapLayout from './components/WebMapLayout';
 import WindChart from './components/WindChart';
 import { mapPayload } from './components/mapDocument';
 import { compareRoutes, departureAdvice, windDisplay, windKinds } from './analysis';
@@ -23,6 +24,7 @@ import { s } from './styles';
 const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const fmt = (value: number) => numberLabel.format(value);
 const speed = settings.averageSpeedKmh;
+const web = Platform.OS === 'web';
 const durationLabel = (km: number) => {
   const minutes = Math.round(km / speed * 60);
   const hours = Math.floor(minutes / 60);
@@ -33,11 +35,12 @@ function planForDay(day: string) {
   return { day, minute: departureMinute(defaultTime(day)) };
 }
 
-function RouteCard({ item, selected, winner, loading, windLimit, onSelect }: {
+function RouteCard({ item, selected, winner, loading, compact, windLimit, onSelect }: {
   item: RouteResult;
   selected: boolean;
   winner: boolean;
   loading: boolean;
+  compact: boolean;
   windLimit: number;
   onSelect: () => void;
 }) {
@@ -58,7 +61,7 @@ function RouteCard({ item, selected, winner, loading, windLimit, onSelect }: {
         </View>
         {winner && <Text style={s.badge}>Empfehlung</Text>}
       </View>
-      {ride ? (
+      {!compact && (ride ? (
         <>
           <WindChart profile={ride.windProfile} distance={km} limit={windLimit} />
           <View style={s.rainRow}>
@@ -71,7 +74,7 @@ function RouteCard({ item, selected, winner, loading, windLimit, onSelect }: {
             <Text style={s.small}>Niederschlag insgesamt auf {fmt(ride.wetKm)} km</Text>
           )}
         </>
-      ) : <Text style={s.unavailable}>{loading ? 'Wetter wird geladen' : 'Für diese Auswahl fehlen Wetterdaten.'}</Text>}
+      ) : <Text style={s.unavailable}>{loading ? 'Wetter wird geladen' : 'Für diese Auswahl fehlen Wetterdaten.'}</Text>)}
     </Pressable>
   );
 }
@@ -165,50 +168,92 @@ function Planner() {
     ? Math.abs(morning.score - midday.score) < 0.8 ? 'Vormittag und Mittag ähnlich' : morning.score > midday.score ? 'Vormittags günstiger' : 'Mittags günstiger'
     : morning ? 'Vormittags fahren' : midday ? 'Mittags fahren' : undefined;
 
+  const renderPlanner = (wide: boolean, compact = false) => (
+    <View style={[s.planner, wide && s.plannerWide]}>
+      <View style={s.grow}>
+        <Text style={s.fieldLabel}>Fahrtag</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[s.dayRow, compact && s.dayRowCompact]}>
+          {days.map((day) => {
+            const active = day === plan.day;
+            return (
+              <Pressable key={day} accessibilityRole="button" accessibilityState={{ selected: active }}
+                onPress={() => changeDay(day)} style={({ pressed }) => [
+                  s.day, compact && s.dayCompact, active && s.dayActive, pressed && s.pressed,
+                ]}>
+                <Text style={[s.dayName, active && s.dayTextActive]}>{day === today ? 'Heute' : dayLabel(day)}</Text>
+                <Text style={[s.dayDate, active && s.dayTextActive]}>{day.slice(8)}.{day.slice(5, 7)}.</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+      <DepartureSlider key={plan.day} value={plan.minute} onChange={changeDeparture}
+        suggestion={suggestion} weekendHint={weekendHint} />
+    </View>
+  );
+
+  const notices = (
+    <>
+      {!validStart && <Text style={[s.notice, web && s.overlayNotice]}>Diese Uhrzeit entfällt wegen der Zeitumstellung.</Text>}
+      {inPast && <Text style={[s.notice, web && s.overlayNotice]}>Diese Abfahrt ist bereits vorbei.</Text>}
+      {failure && (
+        <View style={s.errorBox}>
+          <Text style={[s.notice, s.grow]}>{failure}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
+            <Text style={s.inlineAction}>Erneut versuchen</Text>
+          </Pressable>
+        </View>
+      )}
+      {!loading && !failure && ranked?.some((item) => !item.forward || !item.reverse) && (
+        <View style={s.errorBox}>
+          <Text style={[s.notice, s.grow]}>Wetterdaten fehlen für einzelne Fahrtrichtungen.</Text>
+          <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
+            <Text style={s.inlineAction}>Erneut versuchen</Text>
+          </Pressable>
+        </View>
+      )}
+    </>
+  );
+
+  const legend = (
+    <View style={s.legend}>
+      {[...windKinds, 'wet' as const].map((kind) => (
+        <View key={kind} style={s.legendItem}>
+          <View style={[s.legendDot, { backgroundColor: kind === 'wet' ? '#236fa5' : windDisplay[kind].color }]} />
+          <Text style={s.legendText}>{kind === 'wet' ? 'Niederschlag' : windDisplay[kind].label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+
+  const renderCards = (compact = false) => cards.map((item) => (
+    <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
+      winner={!inPast && winner?.route.id === item.route.id}
+      loading={loading} compact={compact} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
+  ));
+  const caption = (
+    <Text style={s.small}>Wind in 10 m Höhe · Fahrzeiten bei {speed} km/h · {settings.timezone}</Text>
+  );
+  const credit = (
+    <Pressable accessibilityRole="link" accessibilityLabel="Wetterdaten von Open-Meteo"
+      onPress={() => void Linking.openURL('https://open-meteo.com/')}>
+      <Text style={s.inlineAction}>{web ? 'Open-Meteo ↗' : 'Wetterdaten von Open-Meteo ↗'}</Text>
+    </Pressable>
+  );
+
+  if (web) {
+    return <WebMapLayout payload={payload} renderPlanner={renderPlanner} notices={notices} renderCards={renderCards}
+      legend={legend} caption={caption} credit={credit} />;
+  }
+
   return (
     <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar barStyle="dark-content" />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
         <View style={s.shell}>
-          <View style={[s.planner, wide && s.plannerWide]}>
-            <View style={s.grow}>
-              <Text style={s.fieldLabel}>Fahrtag</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.dayRow}>
-                {days.map((day) => {
-                  const active = day === plan.day;
-                  return (
-                    <Pressable key={day} accessibilityRole="button" accessibilityState={{ selected: active }}
-                      onPress={() => changeDay(day)} style={({ pressed }) => [s.day, active && s.dayActive, pressed && s.pressed]}>
-                      <Text style={[s.dayName, active && s.dayTextActive]}>{day === today ? 'Heute' : dayLabel(day)}</Text>
-                      <Text style={[s.dayDate, active && s.dayTextActive]}>{day.slice(8)}.{day.slice(5, 7)}.</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-            <DepartureSlider key={plan.day} value={plan.minute} onChange={changeDeparture}
-              suggestion={suggestion} weekendHint={weekendHint} />
-          </View>
-
-          {!validStart && <Text style={s.notice}>Diese Uhrzeit entfällt wegen der Zeitumstellung.</Text>}
-          {inPast && <Text style={s.notice}>Diese Abfahrt ist bereits vorbei.</Text>}
-          {failure && (
-            <View style={s.errorBox}>
-              <Text style={[s.notice, s.grow]}>{failure}</Text>
-              <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
-                <Text style={s.inlineAction}>Erneut versuchen</Text>
-              </Pressable>
-            </View>
-          )}
-          {!loading && !failure && ranked?.some((item) => !item.forward || !item.reverse) && (
-            <View style={s.errorBox}>
-              <Text style={[s.notice, s.grow]}>Die Vorhersage ist unvollständig. Die Empfehlung berücksichtigt die verfügbaren Fahrtrichtungen.</Text>
-              <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
-                <Text style={s.inlineAction}>Erneut versuchen</Text>
-              </Pressable>
-            </View>
-          )}
-
+          {renderPlanner(wide)}
+          {notices}
           <View style={[s.columns, wide && s.columnsWide]} onLayout={({ nativeEvent }) => {
             mapOffset.current = nativeEvent.layout.y;
           }}>
@@ -216,31 +261,11 @@ function Planner() {
               <View style={[s.map, wide && s.mapWide]}>
                 <RouteMap payload={payload} />
               </View>
-              <View style={s.legend}>
-                {[...windKinds, 'wet' as const].map((kind) => (
-                  <View key={kind} style={s.legendItem}>
-                    <View style={[s.legendDot, { backgroundColor: kind === 'wet' ? '#236fa5' : windDisplay[kind].color }]} />
-                    <Text style={s.legendText}>{kind === 'wet' ? 'Niederschlag' : windDisplay[kind].label}</Text>
-                  </View>
-                ))}
-              </View>
+              {legend}
             </View>
-
-            <View style={[s.routePanel, wide && s.routePanelWide]}>
-              {cards.map((item) => (
-                <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
-                  winner={!inPast && winner?.route.id === item.route.id}
-                  loading={loading} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
-              ))}
-            </View>
+            <View style={[s.routePanel, wide && s.routePanelWide]}>{renderCards()}</View>
           </View>
-
-          <View style={s.footer}>
-            <Text style={s.small}>Wind in 10 m Höhe · Fahrzeiten bei {speed} km/h · {settings.timezone}</Text>
-            <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://open-meteo.com/')}>
-              <Text style={s.inlineAction}>Wetterdaten von Open-Meteo ↗</Text>
-            </Pressable>
-          </View>
+          <View style={s.footer}>{caption}{credit}</View>
         </View>
       </ScrollView>
     </SafeAreaView>
