@@ -1,0 +1,12 @@
+module.exports = {
+  expo: {
+    name: 'RouteCast',
+    slug: 'routecast',
+    version: '1.0.0',
+    userInterfaceStyle: 'light',
+    ios: { bundleIdentifier: 'app.routecast.mobile' },
+    android: { package: 'app.routecast.mobile' },
+    web: { bundler: 'metro', name: 'RouteCast', shortName: 'RouteCast', lang: 'de' },
+    experiments: { baseUrl: process.env.ROUTECAST_BASE_URL || '' },
+  },
+};

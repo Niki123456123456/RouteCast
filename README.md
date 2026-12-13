@@ -1,0 +1,28 @@
+# RouteCast
+
+Radrunden nach Wind und Regen vergleichen. RouteCast nutzt React Native mit Expo, Leaflet und die kostenlose Open-Meteo-API für nichtkommerzielle Nutzung.
+
+## Starten
+
+Node.js ab 22.13 ist erforderlich.
+
+```sh
+npm ci
+npm run web
+```
+
+Für iOS und Android startet `npm start` den Expo-Server. Die App lässt sich mit einer zu Expo SDK 58 passenden Expo-Go-Version öffnen. Die Karte läuft dort in einer WebView.
+
+## Routen und Fahrzeiten
+
+Lege GPX-Tracks oder GPX-Routen unter [`routes/`](routes/) ab. Beim Start und Web-Export erzeugt das Projekt aus den Koordinaten Wetter-Messpunkte bei Kilometer 0, 5, 10 usw. und am Ziel. Der Web-Export übernimmt aus den GPX-Dateien die Routennamen und die für Karte und Wettervergleich benötigten Streckenkoordinaten.
+
+[Fahrzeiten](src/data/fahrzeiten.json) enthält Zeitzone, Standardtempo, bevorzugte Abfahrten, Zeitverschiebungen und die Wochenendfenster. Standard sind 24 km/h und die Zeitzone Europe/Berlin. Die bevorzugten Fahrzeiten sind Dienstag und Donnerstag 18 Uhr, Samstag 13 Uhr und Sonntag 10 Uhr. An den anderen Tagen ist 17 Uhr der erste Vorschlag.
+
+RouteCast bewertet beide Richtungen zum gewählten Startzeitpunkt. Für jeden Messpunkt wird die Ankunft anhand des Durchschnittstempos geschätzt. Windanteile und Windstärken beziehen sich auf die gefahrene Distanz. Regenkilometer und Regenmenge sind Schätzungen entlang der Strecke. Die Bewertung bevorzugt Gegenwind in der ersten Hälfte, Rückenwind in der zweiten Hälfte und wenig Niederschlag. Zeitvorschläge prüfen ±30 und ±60 Minuten innerhalb der frühesten Abfahrtszeiten. Am Wochenende vergleicht die App die noch verfügbaren Starts am Vormittag und Mittag.
+
+## Web-Export und GitHub Pages
+
+`npm run build:web` exportiert die App nach `dist/`. Für eine Website unter einem Unterpfad lässt sich der Export zum Beispiel mit `ROUTECAST_BASE_URL=/RouteCast npm run build:web` erzeugen.
+
+Für GitHub Pages im Repository unter **Settings → Pages → Build and deployment** die Quelle **GitHub Actions** wählen. Der [Workflow](.github/workflows/pages.yml) baut und veröffentlicht Änderungen vom Standard-Branch und übernimmt den Unterpfad aus der Pages-Konfiguration. Der Web-Export nutzt Open-Meteo für die Vorhersage und OpenFreeMap für die Grundkarte. MapLibre und die Leaflet-Erweiterung für die Grundkarte werden von jsDelivr geladen.

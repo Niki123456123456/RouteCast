@@ -1,0 +1,18 @@
+import data from './data/routes.generated.json';
+
+export type Coordinate = [latitude: number, longitude: number];
+export type Sample = {
+  at: number;
+  coordinate: Coordinate;
+  lines: Coordinate[][];
+  legs: [bearing: number, distance: number, half: 0 | 1][];
+};
+export type Direction = 'forward' | 'reverse';
+export type Route = { id: string; name: string } & Record<Direction, Sample[]>;
+
+export const routes = data as Route[];
+export const directions: Direction[] = ['forward', 'reverse'];
+export const directionLabels = { forward: 'GPX-Richtung', reverse: 'Umgekehrt' };
+export const routeLength = (route: Route) => route.forward[route.forward.length - 1].at;
+
+export const weatherKey = (coordinate: Coordinate) => coordinate.join(',');
