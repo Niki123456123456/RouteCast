@@ -156,10 +156,10 @@ function readRoute(file) {
     }
     return [lat, lon];
   })).filter((line) => line.length > 1);
-  const title = tracks[0]?.name ?? routes[0]?.name;
+  const name = path.basename(file, path.extname(file)).normalize('NFC');
   return {
-    id: path.basename(file, path.extname(file)).normalize('NFC'),
-    name: typeof title === 'string' && title.trim() ? title : path.basename(file, path.extname(file)),
+    id: name,
+    name,
     forward: prepareDirection(paths),
     reverse: prepareDirection(paths.slice().reverse().map((line) => line.slice().reverse())),
   };

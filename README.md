@@ -15,7 +15,9 @@ Für iOS und Android startet `npm start` den Expo-Server. Die App lässt sich mi
 
 ## Routen und Fahrzeiten
 
-Lege GPX-Tracks oder GPX-Routen unter [`routes/`](routes/) ab. Beim Start und Web-Export erzeugt das Projekt aus den Koordinaten Wetter-Messpunkte bei Kilometer 0, 5, 10 usw. und am Ziel. Der Web-Export übernimmt aus den GPX-Dateien die Routennamen und die für Karte und Wettervergleich benötigten Streckenkoordinaten.
+Lege GPX-Tracks oder GPX-Routen unter [`routes/`](routes/) ab. RouteCast verwendet den Dateinamen ohne die Endung `.gpx` als Routennamen. Beim Start und Web-Export erzeugt das Projekt aus den Koordinaten Wetter-Messpunkte bei Kilometer 0, 5, 10 usw. und am Ziel.
+
+Der lokale Hintergrunddienst auf diesem Mac stellt den Web-Export unter `http://127.0.0.1:4173/` bereit und startet bei der Anmeldung. Nach Änderungen aktualisiert `npm run build:web` den dort angezeigten Export.
 
 [Fahrzeiten](src/data/fahrzeiten.json) enthält Zeitzone, Standardtempo, bevorzugte Abfahrten, Zeitverschiebungen und die Wochenendfenster. Standard sind 24 km/h und die Zeitzone Europe/Berlin. Die bevorzugten Fahrzeiten sind Dienstag und Donnerstag 18 Uhr, Samstag 13 Uhr und Sonntag 10 Uhr. An den anderen Tagen ist 17 Uhr der erste Vorschlag.
 
