@@ -80,7 +80,6 @@ function Planner() {
   const wide = width >= 980;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const mapOffset = useRef(0);
-  const shellOffset = useRef(0);
   const [now, setNow] = useState(Date.now);
   const [plan, setPlan] = useState(() => planForDay(localDay(now)));
   const planned = useDeferredValue(plan);
@@ -156,10 +155,9 @@ function Planner() {
 
   const showMap = (routeId: string) => {
     setSelectedRouteId(routeId);
-    scroll.current?.scrollTo({ y: shellOffset.current + mapOffset.current, animated: true });
+    scroll.current?.scrollTo({ y: mapOffset.current, animated: true });
   };
 
-  const status = loading ? 'Wetter wird geladen' : failure ? 'Wetterabruf fehlgeschlagen' : forecast ? 'Vorhersage geladen' : 'Vorhersage';
   const morning = timing?.morning;
   const midday = timing?.midday;
   const weekendHint = morning && midday
@@ -170,20 +168,7 @@ function Planner() {
     <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar barStyle="dark-content" />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
-        <View style={s.header}>
-          <View style={s.shellHeader}>
-            <View style={s.brand}>
-              <View style={s.brandMark}><Text style={s.brandIcon}>➚</Text></View>
-              <Text accessibilityRole="header" style={s.brandName}>RouteCast</Text>
-            </View>
-            <View style={s.status} accessibilityLiveRegion="polite">
-              {loading ? <ActivityIndicator size="small" color={colors.green} /> : <View style={[s.statusDot, failure ? s.errorDot : s.liveDot]} />}
-              <Text style={s.statusText}>{status}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={s.shell} onLayout={({ nativeEvent }) => { shellOffset.current = nativeEvent.layout.y; }}>
+        <View style={s.shell}>
           <View style={[s.planner, wide && s.plannerWide]}>
             <View style={s.grow}>
               <Text style={s.fieldLabel}>Fahrtag</Text>
@@ -243,7 +228,12 @@ function Planner() {
             <View style={[s.routePanel, wide && s.routePanelWide]}>
               <View style={s.routePanelTitle}>
                 <Text accessibilityRole="header" style={s.sectionTitle}>Routenvergleich</Text>
-                <Text style={s.small}>{routes.length} GPX-Routen</Text>
+                {loading ? (
+                  <View style={s.forecastLoading} accessibilityLiveRegion="polite">
+                    <ActivityIndicator size="small" color={colors.green} />
+                    <Text style={s.small}>Wetter wird geladen</Text>
+                  </View>
+                ) : <Text style={s.small}>{routes.length} GPX-Routen</Text>}
               </View>
               {cards.map((item) => (
                 <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
