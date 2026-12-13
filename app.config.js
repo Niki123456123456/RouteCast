@@ -7,7 +7,7 @@ module.exports = {
     userInterfaceStyle: 'light',
     ios: { bundleIdentifier: 'app.routecast.mobile' },
     android: { package: 'app.routecast.mobile' },
-    web: { bundler: 'metro', name: 'RouteCast', shortName: 'RouteCast', lang: 'de', favicon: './assets/favicon.png' },
+    web: { bundler: 'metro', name: 'RouteCast', shortName: 'RouteCast', lang: 'de' },
     experiments: { baseUrl: process.env.ROUTECAST_BASE_URL || '' },
   },
 };

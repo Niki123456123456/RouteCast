@@ -48,7 +48,6 @@ export const s = StyleSheet.create({
     backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, overflow: 'hidden',
   },
   mapPanelWide: { flex: 1, minWidth: 0 },
-  sectionTitle: { ...heading, fontSize: 20, lineHeight: 25, letterSpacing: -0.3 },
   small: body,
   map: { height: 335, backgroundColor: '#e8eee8' },
   mapWide: { height: 510 },
@@ -58,11 +57,6 @@ export const s = StyleSheet.create({
   legendText: { ...body, fontSize: 11, lineHeight: 15 },
   routePanel: { gap: 9 },
   routePanelWide: { flexBasis: 390, flexShrink: 1, minWidth: 355 },
-  routePanelTitle: {
-    minHeight: 27, paddingHorizontal: 2, flexDirection: 'row', flexWrap: 'wrap',
-    justifyContent: 'space-between', alignItems: 'center', columnGap: 8,
-  },
-  forecastLoading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   routeCard: {
     backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 13,
     paddingHorizontal: 13, paddingVertical: 11, gap: 8,

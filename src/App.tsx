@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  ActivityIndicator, Linking, Pressable, ScrollView, StatusBar,
+  Linking, Pressable, ScrollView, StatusBar,
   Text, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +18,7 @@ import {
 } from './schedule';
 import { loadForecast } from './weather';
 import type { Forecast } from './weather';
-import { colors, s } from './styles';
+import { s } from './styles';
 
 const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const fmt = (value: number) => numberLabel.format(value);
@@ -33,10 +33,11 @@ function planForDay(day: string) {
   return { day, minute: departureMinute(defaultTime(day)) };
 }
 
-function RouteCard({ item, selected, winner, windLimit, onSelect }: {
+function RouteCard({ item, selected, winner, loading, windLimit, onSelect }: {
   item: RouteResult;
   selected: boolean;
   winner: boolean;
+  loading: boolean;
   windLimit: number;
   onSelect: () => void;
 }) {
@@ -70,7 +71,7 @@ function RouteCard({ item, selected, winner, windLimit, onSelect }: {
             <Text style={s.small}>Niederschlag insgesamt auf {fmt(ride.wetKm)} km</Text>
           )}
         </>
-      ) : <Text style={s.unavailable}>Für diese Auswahl fehlen Wetterdaten.</Text>}
+      ) : <Text style={s.unavailable}>{loading ? 'Wetter wird geladen' : 'Für diese Auswahl fehlen Wetterdaten.'}</Text>}
     </Pressable>
   );
 }
@@ -226,19 +227,10 @@ function Planner() {
             </View>
 
             <View style={[s.routePanel, wide && s.routePanelWide]}>
-              <View style={s.routePanelTitle}>
-                <Text accessibilityRole="header" style={s.sectionTitle}>Routenvergleich</Text>
-                {loading ? (
-                  <View style={s.forecastLoading} accessibilityLiveRegion="polite">
-                    <ActivityIndicator size="small" color={colors.green} />
-                    <Text style={s.small}>Wetter wird geladen</Text>
-                  </View>
-                ) : <Text style={s.small}>{routes.length} GPX-Routen</Text>}
-              </View>
               {cards.map((item) => (
                 <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
                   winner={!inPast && winner?.route.id === item.route.id}
-                  windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
+                  loading={loading} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
               ))}
             </View>
           </View>
