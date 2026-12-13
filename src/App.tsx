@@ -10,8 +10,7 @@ import WindChart from './components/WindChart';
 import { mapPayload } from './components/mapDocument';
 import { bestDeparture, compareRoutes, windDisplay, windKinds } from './analysis';
 import type { Ride, RouteResult } from './analysis';
-import { directionLabels, directions, routeLength, routes } from './routes';
-import type { Direction } from './routes';
+import { directionLabels, routeLength, routes } from './routes';
 import {
   addDays, dayLabel, defaultTime, isWeekend, localDay, nearbyDepartures, planDays,
   settings, timeLabel, timestampFor, weekendDepartures,
@@ -44,16 +43,15 @@ function windHalf(value: number) {
   return `${fmt(Math.abs(value))} km/h ${value > 0 ? 'Gegenwind' : 'Rückenwind'}`;
 }
 
-function RouteCard({ item, selected, direction, winner, windLimit, onSelect }: {
+function RouteCard({ item, selected, winner, windLimit, onSelect }: {
   item: RouteResult;
   selected: boolean;
-  direction: Direction;
   winner: boolean;
   windLimit: number;
   onSelect: () => void;
 }) {
   const km = routeLength(item.route) / 1000;
-  const ride = selected ? item[direction] : item.best;
+  const ride = item.best;
   return (
     <Pressable
       accessibilityRole="button"
@@ -109,7 +107,7 @@ function Planner() {
   const shellOffset = useRef(0);
   const [now, setNow] = useState(Date.now);
   const [plan, setPlan] = useState(() => initialPlan(now));
-  const [selection, setSelection] = useState<{ routeId: string; direction?: Direction } | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [weather, setWeather] = useState<{ day: string; forecast: Forecast } | null>(null);
   const [failure, setFailure] = useState('');
   const [revision, setRevision] = useState(0);
@@ -160,10 +158,9 @@ function Planner() {
   ]));
   const windLimit = 5 * Math.ceil(maxWind / 5);
   const winner = ranked?.[0]?.best ?? null;
-  const selected = cards.find((card) => card.route.id === selection?.routeId) ?? cards[0];
-  const direction = selection?.direction ?? selected.best?.direction ?? 'forward';
-  const ride = selected[direction];
-  const payload = useMemo(() => mapPayload(selected.route, direction, ride), [selected.route, direction, ride]);
+  const selected = cards.find((card) => card.route.id === selectedRouteId) ?? cards[0];
+  const ride = selected.best;
+  const payload = useMemo(() => mapPayload(selected.route, ride?.direction ?? 'forward', ride), [selected.route, ride]);
   const nearby = useMemo(() => {
     if (!forecast || !winner || inPast) return undefined;
     const candidate = bestDeparture(nearbyDepartures(plan.day, start, now), speed, forecast, start);
@@ -182,17 +179,17 @@ function Planner() {
   const changeDay = (day: string) => {
     const suggested = initialPlan(now);
     setPlan(suggested.day === day ? suggested : { day, time: defaultTime(day) });
-    setSelection(null);
+    setSelectedRouteId(null);
   };
 
-  const showMap = (routeId: string, direction?: Direction) => {
-    setSelection({ routeId, direction });
+  const showMap = (routeId: string) => {
+    setSelectedRouteId(routeId);
     scroll.current?.scrollTo({ y: shellOffset.current + mapOffset.current, animated: true });
   };
 
   const chooseTime = (time: number) => {
     setPlan((current) => ({ ...current, time: timeLabel(time) }));
-    setSelection(null);
+    setSelectedRouteId(null);
   };
 
   const status = loading ? 'Wetter wird geladen' : failure ? 'Wetterabruf fehlgeschlagen' : forecast ? 'Vorhersage geladen' : 'Vorhersage';
@@ -275,7 +272,7 @@ function Planner() {
                   <Text style={s.heroMeta}>{directionLabels[winner.direction]} · {fmt(routeLength(winner.route) / 1000)} km · {timeLabel(start)} Uhr</Text>
                   <Text style={s.heroDetails}>Erste Hälfte: {windHalf(winner.meanLongitudinal[0])}. Zweite Hälfte: {windHalf(winner.meanLongitudinal[1])}.</Text>
                 </View>
-                <Pressable accessibilityRole="button" onPress={() => showMap(winner.route.id, winner.direction)}
+                <Pressable accessibilityRole="button" onPress={() => showMap(winner.route.id)}
                   style={({ pressed }) => [s.heroButton, pressed && s.pressed]}>
                   <Text style={s.heroButtonText}>Auf die Karte <Text>↗</Text></Text>
                 </Pressable>
@@ -318,21 +315,6 @@ function Planner() {
             mapOffset.current = nativeEvent.layout.y;
           }}>
             <View style={[s.mapPanel, wide && s.mapPanelWide]}>
-              <View style={s.mapTitleRow}>
-                <View style={s.grow}>
-                  <Text accessibilityRole="header" style={s.sectionTitle}>Streckenkarte</Text>
-                  <Text style={s.small}>{selected.route.name} · Richtungspfeile alle 2 km</Text>
-                </View>
-              </View>
-              <View style={s.directionRow}>
-                {directions.map((key) => (
-                  <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: direction === key }}
-                    onPress={() => setSelection({ routeId: selected.route.id, direction: key })}
-                    style={({ pressed }) => [s.direction, direction === key && s.directionActive, pressed && s.pressed]}>
-                    <Text style={[s.directionText, direction === key && s.directionTextActive]}>{directionLabels[key]}</Text>
-                  </Pressable>
-                ))}
-              </View>
               <View style={[s.map, wide && s.mapWide]}>
                 <RouteMap payload={payload} />
               </View>
@@ -352,8 +334,8 @@ function Planner() {
                 <Text style={s.small}>{routes.length} GPX-Routen</Text>
               </View>
               {cards.map((item) => (
-                <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id} direction={direction}
-                  winner={!inPast && winner?.route.id === item.route.id && (selected.route.id !== item.route.id || winner.direction === direction)}
+                <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
+                  winner={!inPast && winner?.route.id === item.route.id}
                   windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
               ))}
             </View>
