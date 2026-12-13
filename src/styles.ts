@@ -53,8 +53,7 @@ export const s = StyleSheet.create({
   dayName: { ...heading, fontSize: 13 },
   dayDate: { ...body, fontSize: 12, lineHeight: 16 },
   dayTextActive: { color: '#edf9f1' },
-  inputs: { flexDirection: 'row', gap: 10 },
-  inputGroup: { flexGrow: 1 },
+  departureField: { minWidth: 126, maxWidth: '100%' },
   field: {
     minHeight: 45, borderWidth: 1, borderColor: colors.line, borderRadius: 9,
     paddingHorizontal: 11, backgroundColor: '#f8faf9', flexDirection: 'row', alignItems: 'center', gap: 5,

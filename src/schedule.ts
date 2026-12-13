@@ -2,7 +2,6 @@ import settings from './data/fahrzeiten.json';
 
 export { settings };
 export const planDays = 7;
-export const minimumSpeed = 8;
 
 const dateParts = new Intl.DateTimeFormat('en-CA', {
   timeZone: settings.timezone, year: 'numeric', month: '2-digit', day: '2-digit',

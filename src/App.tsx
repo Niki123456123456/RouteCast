@@ -13,7 +13,7 @@ import type { Ride, RouteResult } from './analysis';
 import { directionLabels, directions, routeLength, routes } from './routes';
 import type { Direction } from './routes';
 import {
-  addDays, dayLabel, defaultTime, isWeekend, localDay, minimumSpeed, nearbyDepartures, planDays,
+  addDays, dayLabel, defaultTime, isWeekend, localDay, nearbyDepartures, planDays,
   settings, timeLabel, timestampFor, weekendDepartures,
 } from './schedule';
 import { loadForecast } from './weather';
@@ -22,7 +22,8 @@ import { colors, s } from './styles';
 
 const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const fmt = (value: number) => numberLabel.format(value);
-const durationLabel = (km: number, speed: number) => {
+const speed = settings.averageSpeedKmh;
+const durationLabel = (km: number) => {
   const minutes = Math.round(km / speed * 60);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
@@ -43,12 +44,11 @@ function windHalf(value: number) {
   return `${fmt(Math.abs(value))} km/h ${value > 0 ? 'Gegenwind' : 'Rückenwind'}`;
 }
 
-function RouteCard({ item, selected, direction, winner, speed, windLimit, onSelect }: {
+function RouteCard({ item, selected, direction, winner, windLimit, onSelect }: {
   item: RouteResult;
   selected: boolean;
   direction: Direction;
   winner: boolean;
-  speed: number;
   windLimit: number;
   onSelect: () => void;
 }) {
@@ -65,7 +65,7 @@ function RouteCard({ item, selected, direction, winner, speed, windLimit, onSele
       <View style={s.cardTop}>
         <View style={s.grow}>
           <Text style={s.routeName}>{item.route.name}</Text>
-          <Text style={s.small}>{fmt(km)} km · {durationLabel(km, speed)}{ride ? ` · ${directionLabels[ride.direction]}` : ''}</Text>
+          <Text style={s.small}>{fmt(km)} km · {durationLabel(km)}{ride ? ` · ${directionLabels[ride.direction]}` : ''}</Text>
         </View>
         {winner && <Text style={s.badge}>Empfehlung</Text>}
       </View>
@@ -109,8 +109,6 @@ function Planner() {
   const shellOffset = useRef(0);
   const [now, setNow] = useState(Date.now);
   const [plan, setPlan] = useState(() => initialPlan(now));
-  const [speed, setSpeed] = useState(settings.averageSpeedKmh);
-  const [speedInput, setSpeedInput] = useState(String(settings.averageSpeedKmh));
   const [selection, setSelection] = useState<{ routeId: string; direction?: Direction } | null>(null);
   const [weather, setWeather] = useState<{ day: string; forecast: Forecast } | null>(null);
   const [failure, setFailure] = useState('');
@@ -155,7 +153,7 @@ function Planner() {
   const forecast = weather?.day === today ? weather.forecast : null;
   const validStart = Number.isFinite(start);
   const inPast = validStart && start < now;
-  const ranked = useMemo(() => forecast && validStart ? compareRoutes(start, speed, forecast) : null, [forecast, speed, start, validStart]);
+  const ranked = useMemo(() => forecast && validStart ? compareRoutes(start, speed, forecast) : null, [forecast, start, validStart]);
   const cards = ranked ?? routes.map((route) => ({ route, best: null, forward: null, reverse: null }));
   const maxWind = Math.max(5, ...cards.flatMap((card) => [
     card.forward?.windProfile.peak ?? 0, card.reverse?.windProfile.peak ?? 0,
@@ -170,7 +168,7 @@ function Planner() {
     if (!forecast || !winner || inPast) return undefined;
     const candidate = bestDeparture(nearbyDepartures(plan.day, start, now), speed, forecast, start);
     return candidate && candidate.score >= winner.score + 0.8 ? candidate : undefined;
-  }, [forecast, winner, inPast, plan.day, start, now, speed]);
+  }, [forecast, winner, inPast, plan.day, start, now]);
 
   const weekend = useMemo(() => {
     if (!isWeekend(plan.day) || !forecast || !validStart) return null;
@@ -179,7 +177,7 @@ function Planner() {
       morning: bestDeparture(times.morning, speed, forecast, start),
       midday: bestDeparture(times.midday, speed, forecast, start),
     };
-  }, [forecast, plan.day, now, start, speed, validStart]);
+  }, [forecast, plan.day, now, start, validStart]);
 
   const changeDay = (day: string) => {
     const suggested = initialPlan(now);
@@ -195,12 +193,6 @@ function Planner() {
   const chooseTime = (time: number) => {
     setPlan((current) => ({ ...current, time: timeLabel(time) }));
     setSelection(null);
-  };
-
-  const saveSpeed = () => {
-    const value = Number(speedInput.replace(',', '.'));
-    if (Number.isFinite(value) && value >= minimumSpeed && value <= 55) setSpeed(value);
-    else setSpeedInput(fmt(speed));
   };
 
   const status = loading ? 'Wetter wird geladen' : failure ? 'Wetterabruf fehlgeschlagen' : forecast ? 'Vorhersage geladen' : 'Vorhersage';
@@ -244,24 +236,13 @@ function Planner() {
                 })}
               </ScrollView>
             </View>
-            <View style={s.inputs}>
-              <View style={s.inputGroup}>
-                <Text nativeID="departure-label" style={s.fieldLabel}>Abfahrt</Text>
-                <View style={s.field}>
-                  <TextInput value={plan.time} onChangeText={(time) => setPlan((current) => ({ ...current, time }))}
-                    accessibilityLabel="Abfahrt in Stunden und Minuten" accessibilityLabelledBy="departure-label"
-                    placeholder="18:00" maxLength={5} selectTextOnFocus style={s.input} />
-                  <Text style={s.inputUnit}>Uhr</Text>
-                </View>
-              </View>
-              <View style={s.inputGroup}>
-                <Text nativeID="speed-label" style={s.fieldLabel}>Ø Tempo</Text>
-                <View style={s.field}>
-                  <TextInput value={speedInput} onChangeText={setSpeedInput} onBlur={saveSpeed} onSubmitEditing={saveSpeed}
-                    accessibilityLabel="Durchschnittstempo in Kilometern pro Stunde" accessibilityLabelledBy="speed-label"
-                    keyboardType="decimal-pad" maxLength={5} selectTextOnFocus style={s.input} />
-                  <Text style={s.inputUnit}>km/h</Text>
-                </View>
+            <View style={s.departureField}>
+              <Text nativeID="departure-label" style={s.fieldLabel}>Abfahrt</Text>
+              <View style={s.field}>
+                <TextInput value={plan.time} onChangeText={(time) => setPlan((current) => ({ ...current, time }))}
+                  accessibilityLabel="Abfahrt in Stunden und Minuten" accessibilityLabelledBy="departure-label"
+                  placeholder="18:00" maxLength={5} selectTextOnFocus style={s.input} />
+                <Text style={s.inputUnit}>Uhr</Text>
               </View>
             </View>
           </View>
@@ -373,13 +354,13 @@ function Planner() {
               {cards.map((item) => (
                 <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id} direction={direction}
                   winner={!inPast && winner?.route.id === item.route.id && (selected.route.id !== item.route.id || winner.direction === direction)}
-                  speed={speed} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
+                  windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
               ))}
             </View>
           </View>
 
           <View style={s.footer}>
-            <Text style={s.small}>Wind in 10 m Höhe · Fahrzeiten bei konstantem Tempo · {settings.timezone}</Text>
+            <Text style={s.small}>Wind in 10 m Höhe · Fahrzeiten bei {speed} km/h · {settings.timezone}</Text>
             <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://open-meteo.com/')}>
               <Text style={s.inlineAction}>Wetterdaten von Open-Meteo ↗</Text>
             </Pressable>

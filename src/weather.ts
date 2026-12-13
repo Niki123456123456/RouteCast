@@ -1,4 +1,4 @@
-import { addDays, minimumSpeed, planDays, timestampFor } from './schedule';
+import { addDays, planDays, settings, timestampFor } from './schedule';
 import { directions, routeLength, routes, weatherKey } from './routes';
 import type { Coordinate } from './routes';
 
@@ -49,7 +49,7 @@ async function fetchBatch(points: Coordinate[], start: string, end: string, sign
 
 /** Fetch the planning week once, including time to finish a ride that starts late on the last day. */
 export async function loadForecast(day: string, signal: AbortSignal, refresh = false) {
-  const maxDuration = Math.max(...routes.map(routeLength)) / 1000 / minimumSpeed * 3600;
+  const maxDuration = Math.max(...routes.map(routeLength)) / 1000 / settings.averageSpeedKmh * 3600;
   const begin = Math.floor(timestampFor(day, '00:00') / 1000 / quarter) * quarter;
   const finish = Math.ceil((timestampFor(addDays(day, planDays), '00:00') / 1000 + maxDuration) / quarter) * quarter;
   const key = `${begin}-${finish}`;
