@@ -218,7 +218,7 @@ function Planner() {
           <View style={s.shellHeader}>
             <View style={s.brand}>
               <View style={s.brandMark}><Text style={s.brandIcon}>➚</Text></View>
-              <Text style={s.brandName}>RouteCast</Text>
+              <Text accessibilityRole="header" style={s.brandName}>RouteCast</Text>
             </View>
             <View style={s.status} accessibilityLiveRegion="polite">
               {loading ? <ActivityIndicator size="small" color={colors.green} /> : <View style={[s.statusDot, failure ? s.errorDot : s.liveDot]} />}
@@ -228,11 +228,6 @@ function Planner() {
         </View>
 
         <View style={s.shell} onLayout={({ nativeEvent }) => { shellOffset.current = nativeEvent.layout.y; }}>
-          <View style={s.titleRow}>
-            <Text accessibilityRole="header" style={[s.title, !wide && s.titleCompact]}>Welche Runde passt?</Text>
-            <Text style={s.intro}>Wind und Regen auf deinen Radrouten vergleichen.</Text>
-          </View>
-
           <View style={[s.planner, wide && s.plannerWide]}>
             <View style={s.grow}>
               <Text style={s.fieldLabel}>Fahrtag</Text>
