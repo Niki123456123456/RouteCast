@@ -1,33 +1,92 @@
 import leaflet from '../data/leaflet.generated.json';
 import { windDisplay } from '../analysis';
-import type { Ride } from '../analysis';
-import type { Direction, Route } from '../routes';
+import type { Ride, WindSpan } from '../analysis';
+import { routeLength } from '../routes';
+import type { Coordinate, Direction, Route } from '../routes';
 import { timeLabel } from '../schedule';
 
 const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const compass = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+const noWindDataColor = '#59747b';
+
+type Track = { color: string; wet: boolean; lines: Coordinate[][] };
 
 export const attributionLinks = [
   'https://openfreemap.org/', 'https://openmaptiles.org/', 'https://www.openstreetmap.org/copyright',
 ];
 
+function interpolatePoint(start: Coordinate, end: Coordinate, fraction: number): Coordinate {
+  if (fraction <= 0) return start;
+  if (fraction >= 1) return end;
+  return [
+    start[0] + (end[0] - start[0]) * fraction,
+    start[1] + (end[1] - start[1]) * fraction,
+  ];
+}
+
+function trackColors(route: Route, direction: Direction, spans: WindSpan[]): Track[] {
+  if (!spans.length) return [{ color: noWindDataColor, wet: false, lines: route.paths }];
+
+  const tracks = new Map<string, Track>();
+  const reversed = direction === 'reverse';
+  const paths = reversed ? route.paths.slice().reverse().map((line) => line.slice().reverse()) : route.paths;
+  const length = routeLength(route);
+  let at = 0;
+  let leg = 0;
+  let span = 0;
+
+  for (const path of paths) {
+    let activeSpan = -1;
+    let line: Coordinate[] = [];
+
+    for (let point = 1; point < path.length; point++, leg++) {
+      const index = reversed ? route.legs.length - 1 - leg : leg;
+      const end = reversed ? length - (route.legs[index - 1]?.[0] ?? 0) : route.legs[index][0];
+      const start = at;
+
+      while (at < end) {
+        if (at >= spans[span].end) span++;
+        const { end: spanEnd, kind, wet } = spans[span];
+        const to = Math.min(end, spanEnd);
+
+        if (activeSpan !== span) {
+          const color = windDisplay[kind].color;
+          const key = `${kind}-${wet}`;
+          const track = tracks.get(key) ?? { color, wet, lines: [] };
+          line = [interpolatePoint(path[point - 1], path[point], (at - start) / (end - start))];
+          track.lines.push(line);
+          tracks.set(key, track);
+          activeSpan = span;
+        }
+
+        line.push(interpolatePoint(path[point - 1], path[point], (to - start) / (end - start)));
+        at = to;
+      }
+    }
+  }
+  return Array.from(tracks.values());
+}
+
 export function mapPayload(route: Route, direction: Direction, ride: Ride | null) {
+  const spans = ride?.windSpans ?? [];
+  let span = 0;
+
   return {
     id: route.id,
-    direction,
+    tracks: trackColors(route, direction, spans),
     points: route[direction].map((sample, index) => {
       const result = ride?.samples[index];
       const weather = result?.weather;
+      while (span < spans.length - 1 && sample.at >= spans[span].end) span++;
+      const kind = spans[span]?.kind;
       return {
-        lines: sample.lines,
         coordinate: sample.coordinate,
         distance: numberLabel.format(sample.at / 1000),
-        color: result ? windDisplay[result.kind].color : '#59747b',
-        wet: Boolean(weather?.precipitationRate),
+        color: kind ? windDisplay[kind].color : noWindDataColor,
         rain: weather ? `${numberLabel.format(weather.rainRate)} mm/h` : null,
         precipitation: weather ? `${numberLabel.format(weather.precipitationRate)} mm/h` : null,
         wind: weather ? `${compass[Math.round(weather.from / 45) % 8]} (${Math.round(weather.from) % 360}°), ${numberLabel.format(weather.speed)} km/h` : null,
-        category: result ? windDisplay[result.kind].label : null,
+        category: kind ? windDisplay[kind].label : null,
         arrival: result ? timeLabel(result.arrival) : null,
       };
     }),
@@ -65,7 +124,7 @@ export const mapHtml = `<!doctype html>
   <button class="fit" id="fit" type="button" aria-label="Ganze Route anzeigen" title="Ganze Route anzeigen">⌖</button>
   <script>${leaflet.js}</script>
   <script>
-    const map = L.map('map', { scrollWheelZoom: false, zoomControl: false, maxZoom: 19 });
+    const map = L.map('map', { scrollWheelZoom: false, zoomControl: false, maxZoom: 19, preferCanvas: true });
     L.control.zoom({ zoomInTitle: 'Hineinzoomen', zoomOutTitle: 'Herauszoomen' }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     const [freeMap, mapTiles, osm] = ${JSON.stringify(attributionLinks)};
@@ -136,12 +195,13 @@ export const mapHtml = `<!doctype html>
     window.drawRoute = function (data) {
       geometry.clearLayers();
       markers.clearLayers();
-      for (const point of data.points) {
-        L.polyline(point.lines, { color: '#ffffff', weight: 10, opacity: 0.87, interactive: false }).addTo(geometry);
-      }
-      for (const point of data.points) {
-        if (point.wet) L.polyline(point.lines, { color: '#236fa5', weight: 9, opacity: 0.72, interactive: false }).addTo(geometry);
-        L.polyline(point.lines, { color: point.color, weight: 5, opacity: 0.95, interactive: false }).addTo(geometry);
+      const style = { smoothFactor: 0, interactive: false };
+      const outlines = data.tracks.flatMap((track) => track.lines);
+      const wet = data.tracks.filter((track) => track.wet).flatMap((track) => track.lines);
+      L.polyline(outlines, { ...style, color: '#ffffff', weight: 10, opacity: 0.87 }).addTo(geometry);
+      if (wet.length) L.polyline(wet, { ...style, color: '#236fa5', weight: 9, opacity: 0.72 }).addTo(geometry);
+      for (const track of data.tracks) {
+        L.polyline(track.lines, { ...style, lineCap: 'butt', color: track.color, weight: 5, opacity: 0.95 }).addTo(geometry);
       }
       const first = data.points[0];
       const last = data.points[data.points.length - 1];

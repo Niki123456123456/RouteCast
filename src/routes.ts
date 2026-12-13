@@ -5,13 +5,13 @@ export type Sample = {
   at: number;
   end: number;
   coordinate: Coordinate;
-  lines: Coordinate[][];
 };
 export type Direction = 'forward' | 'reverse';
 export type Route = {
   id: string;
   name: string;
   legs: [endMeters: number, forwardBearing: number, reverseBearing: number][];
+  paths: Coordinate[][];
 } & Record<Direction, Sample[]>;
 
 export const routes = data as Route[];

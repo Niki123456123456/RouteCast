@@ -29,8 +29,13 @@ export type WindProfile = {
 export type SampleResult = {
   sample: Sample;
   weather: Weather;
-  kind: WindKind;
   arrival: number;
+};
+
+export type WindSpan = {
+  end: number;
+  kind: WindKind;
+  wet: boolean;
 };
 
 export type Ride = {
@@ -38,6 +43,7 @@ export type Ride = {
   direction: Direction;
   start: number;
   windProfile: WindProfile;
+  windSpans: WindSpan[];
   meanLongitudinal: [number, number];
   rainKm: number;
   wetKm: number;
@@ -83,7 +89,7 @@ export function analyse(route: Route, direction: Direction, start: number, speed
   const length = routeLength(route);
   const halfway = length / 2;
   const samples: SampleResult[] = [];
-  const sectionWind: Record<WindKind, number>[] = [];
+  const windSpans: WindSpan[] = [];
   const metersPerBin = length / WIND_BINS;
   const bins: WindBin[] = Array.from({ length: WIND_BINS }, () => ({ mean: 0, head: 0, tail: 0 }));
   const metersToHours = 1 / (1000 * speed);
@@ -105,8 +111,7 @@ export function analyse(route: Route, direction: Direction, start: number, speed
     if (weather.precipitationRate > 0) wetMeters += meters;
     rainMm += meters * metersToHours * weather.rainRate;
     precipitationMm += meters * metersToHours * weather.precipitationRate;
-    samples.push({ sample, weather, arrival, kind: 'calm' });
-    sectionWind.push({ head: 0, side: 0, tail: 0, calm: 0 });
+    samples.push({ sample, weather, arrival });
     sectionStart = sample.end;
   }
 
@@ -145,7 +150,11 @@ export function analyse(route: Route, direction: Direction, start: number, speed
       const firstSide = first.weather.east * north - first.weather.north * east;
       const nextSide = next.weather.east * north - next.weather.north * east;
       const side = Math.abs(firstSide + (nextSide - firstSide) * (firstFraction + lastFraction) / 2);
-      sectionWind[section][classifyWind(along, side)] += meters;
+      const kind = classifyWind(along, side);
+      const wet = samples[section].weather.precipitationRate > 0;
+      const previous = windSpans[windSpans.length - 1];
+      if (previous?.kind === kind && previous.wet === wet) previous.end = to;
+      else windSpans.push({ end: to, kind, wet });
       longitudinal[half] += along * meters;
       const desired = half === 0 ? along : -along;
       preference += meters * (Math.max(0, desired) + 1.15 * Math.min(0, desired) - 0.1 * side);
@@ -154,13 +163,8 @@ export function analyse(route: Route, direction: Direction, start: number, speed
     }
   }
 
-  samples.forEach((value, i) => {
-    const totals = sectionWind[i];
-    value.kind = windKinds.reduce((largest, kind) => totals[kind] > totals[largest] ? kind : largest);
-  });
-
   return {
-    route, direction, start, samples, rainMm,
+    route, direction, start, samples, rainMm, windSpans,
     windProfile: { bins, peak: Math.max(...bins.map(({ head, tail }) => Math.max(head, -tail))) },
     rainKm: rainMeters / 1000,
     wetKm: wetMeters / 1000,

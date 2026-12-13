@@ -13,7 +13,6 @@ const parser = new XMLParser({
 });
 const radians = Math.PI / 180;
 const interval = 5000;
-const simplifyTolerance = 7;
 
 function distance(a, b) {
   const dLat = (b[0] - a[0]) * radians;
@@ -59,42 +58,7 @@ function atDistance(line, meters) {
   const a = line[low];
   const b = line[high];
   const ratio = (meters - a.at) / (b.at - a.at);
-  return {
-    at: meters,
-    coordinate: a.coordinate.map((value, i) => value + ratio * (b.coordinate[i] - value)),
-  };
-}
-
-function simplify(line) {
-  if (line.length <= 2) return line;
-  const pending = [[0, line.length - 1]];
-  const keep = new Set([0, line.length - 1]);
-  const longitudeScale = 111195 * Math.cos(line[0].coordinate[0] * radians);
-  while (pending.length) {
-    const [first, last] = pending.pop();
-    const [aLat, aLon] = line[first].coordinate;
-    const dx = (line[last].coordinate[1] - aLon) * longitudeScale;
-    const dy = (line[last].coordinate[0] - aLat) * 111195;
-    const lengthSq = dx * dx + dy * dy;
-    let max = simplifyTolerance ** 2;
-    let split = first;
-    for (let i = first + 1; i < last; i++) {
-      const [lat, lon] = line[i].coordinate;
-      const x = (lon - aLon) * longitudeScale;
-      const y = (lat - aLat) * 111195;
-      const ratio = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSq));
-      const deviation = (x - dx * ratio) ** 2 + (y - dy * ratio) ** 2;
-      if (deviation > max) {
-        max = deviation;
-        split = i;
-      }
-    }
-    if (split !== first) {
-      keep.add(split);
-      pending.push([first, split], [split, last]);
-    }
-  }
-  return line.filter((_, i) => keep.has(i));
+  return a.coordinate.map((value, i) => value + ratio * (b.coordinate[i] - value));
 }
 
 const rounded = (coordinate) => coordinate.map((value) => Number(value.toFixed(5)));
@@ -105,24 +69,9 @@ function prepareSamples(indexed, total) {
   sampleDistances.push(total);
 
   return sampleDistances.map((at, i) => {
-    const from = i === 0 ? 0 : (sampleDistances[i - 1] + at) / 2;
-    const to = i === sampleDistances.length - 1 ? total : (at + sampleDistances[i + 1]) / 2;
+    const end = i === sampleDistances.length - 1 ? total : (at + sampleDistances[i + 1]) / 2;
     const samplePath = indexed.find((line) => line.at(-1).at >= at);
-    const lines = [];
-
-    for (const line of indexed) {
-      const start = Math.max(from, line[0].at);
-      const end = Math.min(to, line.at(-1).at);
-      if (start >= end) continue;
-      const clipped = [
-        atDistance(line, start),
-        ...line.filter((point) => point.at > start && point.at < end),
-        atDistance(line, end),
-      ];
-      // Only the geometry sent to Leaflet is simplified.
-      lines.push(simplify(clipped).map((point) => rounded(point.coordinate)));
-    }
-    return { at, end: to, coordinate: rounded(atDistance(samplePath, at).coordinate), lines };
+    return { at, end, coordinate: rounded(atDistance(samplePath, at)) };
   });
 }
 
@@ -160,6 +109,7 @@ function readRoute(file) {
     id: name,
     name,
     legs,
+    paths: forward.map((line) => line.map((point) => point.coordinate)),
     forward: prepareSamples(forward, total),
     reverse: prepareSamples(reverse, total),
   };
