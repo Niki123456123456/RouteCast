@@ -2,6 +2,23 @@ import settings from './data/fahrzeiten.json';
 
 export { settings };
 export const planDays = 7;
+export const departureStep = 30;
+export const lastDepartureMinute = 24 * 60 - departureStep;
+
+export function timeForMinute(value: number) {
+  const hour = String(Math.floor(value / 60)).padStart(2, '0');
+  const minute = String(value % 60).padStart(2, '0');
+  return `${hour}:${minute}`;
+}
+
+export function minuteForTime(time: string) {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+export function departureMinute(time: string) {
+  return Math.min(lastDepartureMinute, Math.round(minuteForTime(time) / departureStep) * departureStep);
+}
 
 const dateParts = new Intl.DateTimeFormat('en-CA', {
   timeZone: settings.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -56,7 +73,9 @@ export function nearbyDepartures(day: string, start: number, now: number) {
 }
 
 export function weekendDepartures(day: string, now: number) {
-  const available = (times: string[]) => times.map((time) => timestampFor(day, time)).filter((time) => time >= now);
+  const available = (times: string[]) => times
+    .map((time) => timestampFor(day, timeForMinute(departureMinute(time))))
+    .filter((time) => time >= now);
   return { morning: available(settings.weekend.morning), midday: available(settings.weekend.midday) };
 }
 

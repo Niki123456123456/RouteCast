@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
   ActivityIndicator, Linking, Pressable, ScrollView, StatusBar,
-  Text, TextInput, useWindowDimensions, View,
+  Text, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import DepartureSlider from './components/DepartureSlider';
 import RouteMap from './components/RouteMap';
 import WindChart from './components/WindChart';
 import { mapPayload } from './components/mapDocument';
-import { bestDeparture, compareRoutes, windDisplay, windKinds } from './analysis';
-import type { Ride, RouteResult } from './analysis';
+import { compareRoutes, departureAdvice, windDisplay, windKinds } from './analysis';
+import type { RouteResult } from './analysis';
 import { directionLabels, routeLength, routes } from './routes';
 import {
-  addDays, dayLabel, defaultTime, isWeekend, localDay, nearbyDepartures, planDays,
-  settings, timeLabel, timestampFor, weekendDepartures,
+  addDays, dayLabel, defaultTime, departureMinute, localDay, minuteForTime, planDays,
+  settings, timeForMinute, timeLabel, timestampFor,
 } from './schedule';
 import { loadForecast } from './weather';
 import type { Forecast } from './weather';
@@ -28,19 +29,8 @@ const durationLabel = (km: number) => {
   return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
 };
 
-function initialPlan(now: number) {
-  const day = localDay(now);
-  const preferred = defaultTime(day);
-  if (timestampFor(day, preferred) >= now) return { day, time: preferred };
-  const rounded = Math.ceil(now / 1_800_000) * 1_800_000;
-  if (localDay(rounded) === day) return { day, time: timeLabel(rounded) };
-  const next = addDays(day, 1);
-  return { day: next, time: defaultTime(next) };
-}
-
-function windHalf(value: number) {
-  if (Math.abs(value) < 1) return 'kaum Wind in Fahrtrichtung';
-  return `${fmt(Math.abs(value))} km/h ${value > 0 ? 'Gegenwind' : 'Rückenwind'}`;
+function planForDay(day: string) {
+  return { day, minute: departureMinute(defaultTime(day)) };
 }
 
 function RouteCard({ item, selected, winner, windLimit, onSelect }: {
@@ -85,20 +75,6 @@ function RouteCard({ item, selected, winner, windLimit, onSelect }: {
   );
 }
 
-function TimeOption({ title, ride, onChoose }: { title: string; ride?: Ride; onChoose: (time: number) => void }) {
-  return (
-    <View style={s.weekendOption}>
-      <Text style={s.statLabel}>{title}</Text>
-      {ride ? (
-        <Pressable accessibilityRole="button" onPress={() => onChoose(ride.start)} style={({ pressed }) => pressed && s.pressed}>
-          <Text style={s.inlineAction}>{timeLabel(ride.start)} Uhr</Text>
-          <Text style={s.small}>{ride.route.name} · {fmt(ride.rainKm)} km Regen</Text>
-        </Pressable>
-      ) : <Text style={s.small}>Keine verfügbare Abfahrt</Text>}
-    </View>
-  );
-}
-
 function Planner() {
   const { width } = useWindowDimensions();
   const wide = width >= 980;
@@ -106,7 +82,8 @@ function Planner() {
   const mapOffset = useRef(0);
   const shellOffset = useRef(0);
   const [now, setNow] = useState(Date.now);
-  const [plan, setPlan] = useState(() => initialPlan(now));
+  const [plan, setPlan] = useState(() => planForDay(localDay(now)));
+  const planned = useDeferredValue(plan);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [weather, setWeather] = useState<{ day: string; forecast: Forecast } | null>(null);
   const [failure, setFailure] = useState('');
@@ -147,7 +124,7 @@ function Planner() {
     };
   }, [today, revision]);
 
-  const start = timestampFor(plan.day, plan.time);
+  const start = timestampFor(planned.day, timeForMinute(planned.minute));
   const forecast = weather?.day === today ? weather.forecast : null;
   const validStart = Number.isFinite(start);
   const inPast = validStart && start < now;
@@ -161,25 +138,20 @@ function Planner() {
   const selected = cards.find((card) => card.route.id === selectedRouteId) ?? cards[0];
   const ride = selected.best;
   const payload = useMemo(() => mapPayload(selected.route, ride?.direction ?? 'forward', ride), [selected.route, ride]);
-  const nearby = useMemo(() => {
-    if (!forecast || !winner || inPast) return undefined;
-    const candidate = bestDeparture(nearbyDepartures(plan.day, start, now), speed, forecast, start);
-    return candidate && candidate.score >= winner.score + 0.8 ? candidate : undefined;
-  }, [forecast, winner, inPast, plan.day, start, now]);
-
-  const weekend = useMemo(() => {
-    if (!isWeekend(plan.day) || !forecast || !validStart) return null;
-    const times = weekendDepartures(plan.day, now);
-    return {
-      morning: bestDeparture(times.morning, speed, forecast, start),
-      midday: bestDeparture(times.midday, speed, forecast, start),
-    };
-  }, [forecast, plan.day, now, start, validStart]);
+  const timing = useMemo(() => forecast ? departureAdvice(plan.day, now, speed, forecast) : null,
+    [forecast, plan.day, now]);
+  const suggestion = timing?.suggestion && {
+    minute: minuteForTime(timeLabel(timing.suggestion.start)),
+    label: timing.standardAvailable ? 'Günstiger als Standard' : 'Empfohlene Abfahrt',
+  };
 
   const changeDay = (day: string) => {
-    const suggested = initialPlan(now);
-    setPlan(suggested.day === day ? suggested : { day, time: defaultTime(day) });
+    setPlan(planForDay(day));
     setSelectedRouteId(null);
+  };
+
+  const changeDeparture = (minute: number) => {
+    setPlan((current) => current.minute === minute ? current : { ...current, minute });
   };
 
   const showMap = (routeId: string) => {
@@ -187,17 +159,12 @@ function Planner() {
     scroll.current?.scrollTo({ y: shellOffset.current + mapOffset.current, animated: true });
   };
 
-  const chooseTime = (time: number) => {
-    setPlan((current) => ({ ...current, time: timeLabel(time) }));
-    setSelectedRouteId(null);
-  };
-
   const status = loading ? 'Wetter wird geladen' : failure ? 'Wetterabruf fehlgeschlagen' : forecast ? 'Vorhersage geladen' : 'Vorhersage';
-  const morning = weekend?.morning;
-  const midday = weekend?.midday;
-  const weekendTitle = morning && midday
+  const morning = timing?.morning;
+  const midday = timing?.midday;
+  const weekendHint = morning && midday
     ? Math.abs(morning.score - midday.score) < 0.8 ? 'Vormittag und Mittag ähnlich' : morning.score > midday.score ? 'Vormittags günstiger' : 'Mittags günstiger'
-    : morning ? 'Vormittags fahren' : midday ? 'Mittags fahren' : 'Keine verfügbare Abfahrt';
+    : morning ? 'Vormittags fahren' : midday ? 'Mittags fahren' : undefined;
 
   return (
     <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
@@ -233,18 +200,11 @@ function Planner() {
                 })}
               </ScrollView>
             </View>
-            <View style={s.departureField}>
-              <Text nativeID="departure-label" style={s.fieldLabel}>Abfahrt</Text>
-              <View style={s.field}>
-                <TextInput value={plan.time} onChangeText={(time) => setPlan((current) => ({ ...current, time }))}
-                  accessibilityLabel="Abfahrt in Stunden und Minuten" accessibilityLabelledBy="departure-label"
-                  placeholder="18:00" maxLength={5} selectTextOnFocus style={s.input} />
-                <Text style={s.inputUnit}>Uhr</Text>
-              </View>
-            </View>
+            <DepartureSlider key={plan.day} value={plan.minute} onChange={changeDeparture}
+              suggestion={suggestion} weekendHint={weekendHint} />
           </View>
 
-          {!validStart && <Text style={s.notice}>Gib die Abfahrt im Format HH:MM ein.</Text>}
+          {!validStart && <Text style={s.notice}>Diese Uhrzeit entfällt wegen der Zeitumstellung.</Text>}
           {inPast && <Text style={s.notice}>Diese Abfahrt ist bereits vorbei.</Text>}
           {failure && (
             <View style={s.errorBox}>
@@ -260,54 +220,6 @@ function Planner() {
               <Pressable accessibilityRole="button" onPress={() => setRevision((value) => value + 1)}>
                 <Text style={s.inlineAction}>Erneut versuchen</Text>
               </Pressable>
-            </View>
-          )}
-
-          {winner && !inPast && (
-            <View style={[s.recommendations, wide && s.recommendationsWide]}>
-              <View style={s.hero}>
-                <View style={s.heroText}>
-                  <Text style={s.heroLabel}>Empfohlene Runde</Text>
-                  <Text accessibilityRole="header" style={s.heroTitle}>{winner.route.name}</Text>
-                  <Text style={s.heroMeta}>{directionLabels[winner.direction]} · {fmt(routeLength(winner.route) / 1000)} km · {timeLabel(start)} Uhr</Text>
-                  <Text style={s.heroDetails}>Erste Hälfte: {windHalf(winner.meanLongitudinal[0])}. Zweite Hälfte: {windHalf(winner.meanLongitudinal[1])}.</Text>
-                </View>
-                <Pressable accessibilityRole="button" onPress={() => showMap(winner.route.id)}
-                  style={({ pressed }) => [s.heroButton, pressed && s.pressed]}>
-                  <Text style={s.heroButtonText}>Auf die Karte <Text>↗</Text></Text>
-                </Pressable>
-              </View>
-              {(nearby || weekend) && (
-                <View style={s.timePanel}>
-                  {nearby && (
-                    <View>
-                      <Text style={s.panelTitle}>{Math.round(Math.abs(nearby.start - start) / 60_000)} Min. {nearby.start < start ? 'früher' : 'später'} günstiger</Text>
-                      <Pressable accessibilityRole="button" onPress={() => chooseTime(nearby.start)}>
-                        <Text style={s.inlineAction}>{timeLabel(nearby.start)} Uhr übernehmen ↗</Text>
-                      </Pressable>
-                      <Text style={s.small}>{nearby.route.name} · {fmt(nearby.rainKm)} km Regen</Text>
-                    </View>
-                  )}
-                  {weekend && (
-                    <View>
-                      <Text style={s.panelTitle}>{weekendTitle}</Text>
-                      <View style={s.weekendOptions}>
-                        <TimeOption title="Vormittag" ride={morning} onChoose={chooseTime} />
-                        <TimeOption title="Mittag" ride={midday} onChoose={chooseTime} />
-                      </View>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-          {(!winner || inPast) && weekend && (
-            <View style={s.timePanel}>
-              <Text style={s.panelTitle}>{weekendTitle}</Text>
-              <View style={s.weekendOptions}>
-                <TimeOption title="Vormittag" ride={morning} onChoose={chooseTime} />
-                <TimeOption title="Mittag" ride={midday} onChoose={chooseTime} />
-              </View>
             </View>
           )}
 

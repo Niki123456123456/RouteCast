@@ -1,5 +1,6 @@
 import { directions, routeLength, routes } from './routes';
 import type { Direction, Route, Sample } from './routes';
+import { defaultTime, departureMinute, isWeekend, nearbyDepartures, timeForMinute, timestampFor, weekendDepartures } from './schedule';
 import { weatherAt } from './weather';
 import type { Forecast, Weather } from './weather';
 
@@ -184,4 +185,19 @@ export function bestDeparture(times: number[], speed: number, forecast: Forecast
     const ride = compareRoutes(time, speed, forecast)[0]?.best;
     return ride ? [ride] : [];
   }).sort((a, b) => b.score - a.score || Math.abs(a.start - reference) - Math.abs(b.start - reference))[0];
+}
+
+export function departureAdvice(day: string, now: number, speed: number, forecast: Forecast) {
+  const standardStart = timestampFor(day, timeForMinute(departureMinute(defaultTime(day))));
+  const weekend = isWeekend(day) ? weekendDepartures(day, now) : { morning: [], midday: [] };
+  const morning = bestDeparture(weekend.morning, speed, forecast, standardStart);
+  const midday = bestDeparture(weekend.midday, speed, forecast, standardStart);
+  const nearby = bestDeparture(nearbyDepartures(day, standardStart, now), speed, forecast, standardStart);
+  const alternative = [nearby, morning, midday].reduce<Ride | undefined>((best, ride) => {
+    if (!ride || ride.start === standardStart) return best;
+    return !best || ride.score > best.score ? ride : best;
+  }, undefined);
+  const standard = standardStart >= now ? bestDeparture([standardStart], speed, forecast, standardStart) : undefined;
+  const suggestion = alternative && (!standard || alternative.score >= standard.score + 0.8) ? alternative : undefined;
+  return { suggestion, standardAvailable: Boolean(standard), morning, midday };
 }
