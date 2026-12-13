@@ -30,7 +30,7 @@ function bearing(a, b) {
   const y = Math.sin(longitude) * Math.cos(secondLat);
   const x = Math.cos(firstLat) * Math.sin(secondLat)
     - Math.sin(firstLat) * Math.cos(secondLat) * Math.cos(longitude);
-  return Math.round((Math.atan2(y, x) / radians + 360) % 360) % 360;
+  return Number(((Math.atan2(y, x) / radians + 360) % 360).toFixed(2)) % 360;
 }
 
 function indexedPaths(paths) {
@@ -99,13 +99,9 @@ function simplify(line) {
 
 const rounded = (coordinate) => coordinate.map((value) => Number(value.toFixed(5)));
 
-function prepareDirection(paths) {
-  const indexed = indexedPaths(paths);
-  const total = indexed.at(-1)?.at(-1).at;
-  if (!total) throw new Error('GPX enthält keine befahrbare Strecke.');
+function prepareSamples(indexed, total) {
   const sampleDistances = [];
   for (let at = 0; at < total; at += interval) sampleDistances.push(at);
-  if (total - sampleDistances.at(-1) < 1 && sampleDistances.length > 1) sampleDistances.pop();
   sampleDistances.push(total);
 
   return sampleDistances.map((at, i) => {
@@ -113,28 +109,20 @@ function prepareDirection(paths) {
     const to = i === sampleDistances.length - 1 ? total : (at + sampleDistances[i + 1]) / 2;
     const samplePath = indexed.find((line) => line.at(-1).at >= at);
     const lines = [];
-    const legs = [];
 
     for (const line of indexed) {
-      // Preserve exact distance totals and split at the halfway point for scoring.
-      for (const [regionStart, regionEnd] of [[0, total / 2], [total / 2, total]]) {
-        const start = Math.max(from, line[0].at, regionStart);
-        const end = Math.min(to, line.at(-1).at, regionEnd);
-        if (start >= end) continue;
-        const clipped = simplify([
-          atDistance(line, start),
-          ...line.filter((point) => point.at > start && point.at < end),
-          atDistance(line, end),
-        ]);
-        lines.push(clipped.map((point) => rounded(point.coordinate)));
-        for (let part = 1; part < clipped.length; part++) {
-          const a = clipped[part - 1];
-          const b = clipped[part];
-          legs.push([bearing(a.coordinate, b.coordinate), Number((b.at - a.at).toFixed(3)), regionStart === 0 ? 0 : 1]);
-        }
-      }
+      const start = Math.max(from, line[0].at);
+      const end = Math.min(to, line.at(-1).at);
+      if (start >= end) continue;
+      const clipped = [
+        atDistance(line, start),
+        ...line.filter((point) => point.at > start && point.at < end),
+        atDistance(line, end),
+      ];
+      // Only the geometry sent to Leaflet is simplified.
+      lines.push(simplify(clipped).map((point) => rounded(point.coordinate)));
     }
-    return { at, coordinate: rounded(atDistance(samplePath, at).coordinate), lines, legs };
+    return { at, end: to, coordinate: rounded(atDistance(samplePath, at).coordinate), lines };
   });
 }
 
@@ -156,12 +144,24 @@ function readRoute(file) {
     }
     return [lat, lon];
   })).filter((line) => line.length > 1);
+  const forward = indexedPaths(paths);
+  const total = forward.at(-1)?.at(-1).at;
+  if (!total) throw new Error(`GPX enthält keine befahrbare Strecke: ${file}`);
+  const legs = forward.flatMap((line) => line.slice(1).map((end, i) => {
+    const start = line[i];
+    return [end.at, bearing(start.coordinate, end.coordinate), bearing(end.coordinate, start.coordinate)];
+  }));
+  const reverse = forward.slice().reverse().map((line) => line.slice().reverse().map((point) => ({
+    coordinate: point.coordinate,
+    at: total - point.at,
+  })));
   const name = path.basename(file, path.extname(file)).normalize('NFC');
   return {
     id: name,
     name,
-    forward: prepareDirection(paths),
-    reverse: prepareDirection(paths.slice().reverse().map((line) => line.slice().reverse())),
+    legs,
+    forward: prepareSamples(forward, total),
+    reverse: prepareSamples(reverse, total),
   };
 }
 

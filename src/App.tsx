@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import RouteMap from './components/RouteMap';
+import WindChart from './components/WindChart';
 import { mapPayload } from './components/mapDocument';
 import { bestDeparture, compareRoutes, windDisplay, windKinds } from './analysis';
 import type { Ride, RouteResult } from './analysis';
@@ -42,12 +43,13 @@ function windHalf(value: number) {
   return `${fmt(Math.abs(value))} km/h ${value > 0 ? 'Gegenwind' : 'Rückenwind'}`;
 }
 
-function RouteCard({ item, selected, direction, winner, speed, onSelect }: {
+function RouteCard({ item, selected, direction, winner, speed, windLimit, onSelect }: {
   item: RouteResult;
   selected: boolean;
   direction: Direction;
   winner: boolean;
   speed: number;
+  windLimit: number;
   onSelect: () => void;
 }) {
   const km = routeLength(item.route) / 1000;
@@ -69,23 +71,7 @@ function RouteCard({ item, selected, direction, winner, speed, onSelect }: {
       </View>
       {ride ? (
         <>
-          <View style={s.windBar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {windKinds.filter((kind) => ride.wind[kind].meters > 0).map((kind) => (
-              <View key={kind} style={{ flex: ride.wind[kind].meters, backgroundColor: windDisplay[kind].color }} />
-            ))}
-          </View>
-          <View style={s.windRow}>
-            {windKinds.filter((kind) => kind !== 'calm' || ride.wind[kind].meters > 0).map((kind) => {
-              const stat = ride.wind[kind];
-              return (
-                <View style={s.windStat} key={kind}>
-                  <Text style={[s.windValue, { color: windDisplay[kind].color }]}>{stat.percent} %</Text>
-                  <Text style={s.statLabel}>{windDisplay[kind].label}</Text>
-                  <Text style={s.statStrength}>{stat.meters > 0 ? `Ø ${fmt(stat.strength)} km/h` : '—'}</Text>
-                </View>
-              );
-            })}
-          </View>
+          <WindChart profile={ride.windProfile} distance={km} limit={windLimit} />
           <View style={s.rainRow}>
             <Text style={s.rainLabel}>Regen</Text>
             <Text style={s.rainText}>{ride.rainKm > 0
@@ -171,6 +157,10 @@ function Planner() {
   const inPast = validStart && start < now;
   const ranked = useMemo(() => forecast && validStart ? compareRoutes(start, speed, forecast) : null, [forecast, speed, start, validStart]);
   const cards = ranked ?? routes.map((route) => ({ route, best: null, forward: null, reverse: null }));
+  const maxWind = Math.max(5, ...cards.flatMap((card) => [
+    card.forward?.windProfile.peak ?? 0, card.reverse?.windProfile.peak ?? 0,
+  ]));
+  const windLimit = 5 * Math.ceil(maxWind / 5);
   const winner = ranked?.[0]?.best ?? null;
   const selected = cards.find((card) => card.route.id === selection?.routeId) ?? cards[0];
   const direction = selection?.direction ?? selected.best?.direction ?? 'forward';
@@ -388,7 +378,7 @@ function Planner() {
               {cards.map((item) => (
                 <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id} direction={direction}
                   winner={!inPast && winner?.route.id === item.route.id && (selected.route.id !== item.route.id || winner.direction === direction)}
-                  speed={speed} onSelect={() => showMap(item.route.id)} />
+                  speed={speed} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
               ))}
             </View>
           </View>

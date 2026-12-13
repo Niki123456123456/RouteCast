@@ -3,12 +3,16 @@ import data from './data/routes.generated.json';
 export type Coordinate = [latitude: number, longitude: number];
 export type Sample = {
   at: number;
+  end: number;
   coordinate: Coordinate;
   lines: Coordinate[][];
-  legs: [bearing: number, distance: number, half: 0 | 1][];
 };
 export type Direction = 'forward' | 'reverse';
-export type Route = { id: string; name: string } & Record<Direction, Sample[]>;
+export type Route = {
+  id: string;
+  name: string;
+  legs: [endMeters: number, forwardBearing: number, reverseBearing: number][];
+} & Record<Direction, Sample[]>;
 
 export const routes = data as Route[];
 export const directions: Direction[] = ['forward', 'reverse'];

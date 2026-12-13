@@ -130,12 +130,7 @@ export const s = StyleSheet.create({
     ...heading, fontSize: 11, lineHeight: 15, color: '#175b3a', backgroundColor: colors.softGreen,
     paddingVertical: 3, paddingHorizontal: 6, borderRadius: 5, overflow: 'hidden',
   },
-  windBar: { flexDirection: 'row', gap: 2, height: 5, borderRadius: 3, overflow: 'hidden' },
-  windRow: { flexDirection: 'row', gap: 4 },
-  windStat: { flex: 1, minWidth: 0, paddingBottom: 1 },
-  windValue: { ...heading, fontSize: 16, lineHeight: 19 },
   statLabel: { ...heading, fontSize: 11, lineHeight: 15 },
-  statStrength: { ...body, fontSize: 11, lineHeight: 15 },
   rainRow: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'space-between',
     backgroundColor: '#edf5fa', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6,
