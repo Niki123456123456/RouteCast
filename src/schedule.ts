@@ -3,7 +3,8 @@ import settings from './data/fahrzeiten.json';
 export { settings };
 export const planDays = 7;
 export const departureStep = 30;
-export const lastDepartureMinute = 24 * 60 - departureStep;
+export const minutesPerDay = 24 * 60;
+export const lastDepartureMinute = minutesPerDay - departureStep;
 
 export function timeForMinute(value: number) {
   const hour = String(Math.floor(value / 60)).padStart(2, '0');
@@ -57,6 +58,19 @@ export function timestampFor(day: string, time: string) {
     estimate += wallTime - represented;
   }
   return NaN;
+}
+
+export function rideWindow(day: string, minute: number, durationMinutes: number) {
+  const start = timestampFor(day, timeForMinute(minute));
+  if (!Number.isFinite(start)) return null;
+  const arrival = start + durationMinutes * 60_000;
+  const arrivalTime = timeLabel(arrival);
+  const nextDay = localDay(arrival) !== day;
+  return {
+    end: nextDay ? minutesPerDay : Math.max(minute, minuteForTime(arrivalTime)),
+    arrivalTime,
+    nextDay,
+  };
 }
 
 const earliestTime = (day: string) => isWeekend(day) ? settings.earliest.weekend : settings.earliest.weekday;

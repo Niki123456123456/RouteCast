@@ -17,7 +17,7 @@ import {
   addDays, dayLabel, defaultTime, departureMinute, localDay, minuteForTime, planDays,
   settings, timeForMinute, timeLabel, timestampFor,
 } from './schedule';
-import { loadForecast } from './weather';
+import { loadForecast, routePrecipitation } from './weather';
 import type { Forecast } from './weather';
 import { s } from './styles';
 
@@ -25,8 +25,9 @@ const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 const fmt = (value: number) => numberLabel.format(value);
 const speed = settings.averageSpeedKmh;
 const web = Platform.OS === 'web';
+const travelMinutes = (km: number) => Math.round(km / speed * 60);
 const durationLabel = (km: number) => {
-  const minutes = Math.round(km / speed * 60);
+  const minutes = travelMinutes(km);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
 };
@@ -140,7 +141,11 @@ function Planner() {
   const winner = ranked?.[0]?.best ?? null;
   const selected = cards.find((card) => card.route.id === selectedRouteId) ?? cards[0];
   const ride = selected.best;
-  const payload = useMemo(() => mapPayload(selected.route, ride?.direction ?? 'forward', ride), [selected.route, ride]);
+  const direction = ride?.direction ?? 'forward';
+  const payload = useMemo(() => mapPayload(selected.route, direction, ride), [selected.route, direction, ride]);
+  const precipitation = useMemo(() => forecast ? routePrecipitation(forecast, selected.route, direction, plan.day) : null,
+    [forecast, selected.route, direction, plan.day]);
+  const rideMinutes = travelMinutes(routeLength(selected.route) / 1000);
   const timing = useMemo(() => forecast ? departureAdvice(plan.day, now, speed, forecast) : null,
     [forecast, plan.day, now]);
   const suggestion = timing?.suggestion && {
@@ -189,7 +194,8 @@ function Planner() {
         </ScrollView>
       </View>
       <DepartureSlider key={plan.day} value={plan.minute} onChange={changeDeparture}
-        suggestion={suggestion} weekendHint={weekendHint} />
+        suggestion={suggestion} weekendHint={weekendHint} day={plan.day}
+        routeName={selected.route.name} rideMinutes={rideMinutes} precipitation={precipitation} />
     </View>
   );
 

@@ -1,6 +1,6 @@
-import { addDays, planDays, settings, timestampFor } from './schedule';
+import { addDays, departureStep, minutesPerDay, planDays, settings, timeForMinute, timestampFor } from './schedule';
 import { directions, routeLength, routes, weatherKey } from './routes';
-import type { Coordinate } from './routes';
+import type { Coordinate, Direction, Route } from './routes';
 
 const quarter = 900;
 const expiry = 20 * 60_000;
@@ -75,6 +75,33 @@ export async function loadForecast(day: string, signal: AbortSignal, refresh = f
     }
   }
   return entry;
+}
+
+/** Distance-weighted precipitation rate in each half hour, in mm/h. */
+export function routePrecipitation(forecast: Forecast, route: Route, direction: Direction, day: string) {
+  let previousEnd = 0;
+  const locations = route[direction].map((sample) => {
+    const meters = sample.end - previousEnd;
+    previousEnd = sample.end;
+    return { meters, series: forecast.get(weatherKey(sample.coordinate)) };
+  });
+  const length = routeLength(route);
+
+  return Array.from({ length: minutesPerDay / departureStep }, (_, slot) => {
+    const start = timestampFor(day, timeForMinute(slot * departureStep)) / 1000;
+    if (!Number.isFinite(start)) return null;
+    let total = 0;
+    for (const { meters, series } of locations) {
+      if (!series) return null;
+      // Each value is the accumulation during the preceding 15 minutes.
+      const firstQuarterEnd = Math.floor((start - series.time[0]) / quarter) + 1;
+      const first = series.precipitation[firstQuarterEnd];
+      const second = series.precipitation[firstQuarterEnd + 1];
+      if (first == null || second == null) return null;
+      total += (first + second) * meters;
+    }
+    return 2 * total / length;
+  });
 }
 
 export type Weather = { north: number; east: number; rainRate: number; precipitationRate: number };
