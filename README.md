@@ -13,6 +13,10 @@ npm run web
 
 Für iOS und Android startet `npm start` den Expo-Server. Die App lässt sich mit einer zu Expo SDK 58 passenden Expo-Go-Version öffnen. Die Karte läuft dort in einer WebView.
 
+## Als Web-App auf Android installieren
+
+Öffne die veröffentlichte GitHub-Pages-Seite in Chrome und wähle **⋮ → Installieren und Verknüpfung erstellen → Installieren**. Starte RouteCast anschließend über das App-Symbol für den Vollbildmodus. Wetterdaten und Karte benötigen eine Internetverbindung.
+
 ## Routen und Fahrzeiten
 
 Lege GPX-Tracks oder GPX-Routen unter [`routes/`](routes/) ab. RouteCast verwendet den Dateinamen ohne die Endung `.gpx` als Routennamen. Beim Start und Web-Export erzeugt das Projekt aus den Koordinaten Wetter-Messpunkte bei Kilometer 0, 5, 10 usw. und am Ziel.
