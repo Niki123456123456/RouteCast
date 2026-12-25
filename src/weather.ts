@@ -3,7 +3,6 @@ import { directions, routeLength, routes, weatherKey } from './routes';
 import type { Coordinate, Direction, Route } from './routes';
 
 const quarter = 900;
-const expiry = 20 * 60_000;
 const maxBatch = 24;
 const endpoint = 'https://api.open-meteo.com/v1/forecast';
 
@@ -17,8 +16,6 @@ type Series = {
 };
 
 export type Forecast = Map<string, Series>;
-type Entry = { date: number; forecast: Forecast };
-const cache = new Map<string, Entry>();
 const coordinates = Array.from(new Map(routes.flatMap((route) => directions.flatMap(
   (direction) => route[direction].map((sample) => [weatherKey(sample.coordinate), sample.coordinate] as const),
 ))).values());
@@ -47,14 +44,11 @@ async function fetchBatch(points: Coordinate[], start: string, end: string, sign
   });
 }
 
-/** Fetch the planning week once, including time to finish a ride that starts late on the last day. */
-export async function loadForecast(day: string, signal: AbortSignal, refresh = false) {
+/** Fetch the planning week, including time to finish a ride that starts late on the last day. */
+export async function loadForecast(day: string, signal: AbortSignal) {
   const maxDuration = Math.max(...routes.map(routeLength)) / 1000 / settings.averageSpeedKmh * 3600;
   const begin = Math.floor(timestampFor(day, '00:00') / 1000 / quarter) * quarter;
   const finish = Math.ceil((timestampFor(addDays(day, planDays), '00:00') / 1000 + maxDuration) / quarter) * quarter;
-  const key = `${begin}-${finish}`;
-  const cached = cache.get(key);
-  if (!refresh && cached && Date.now() - cached.date < expiry) return cached;
   const iso = (value: number) => new Date(value * 1000).toISOString().slice(0, 16);
   const batches = [];
   for (let i = 0; i < coordinates.length; i += maxBatch) {
@@ -66,15 +60,7 @@ export async function loadForecast(day: string, signal: AbortSignal, refresh = f
     const failure = settled.find((item) => item.status === 'rejected');
     throw failure?.reason ?? new Error('Wetterdaten fehlen.');
   }
-  const entry = { date: Date.now(), forecast: new Map(entries) };
-  if (!signal.aborted && entry.forecast.size === coordinates.length) {
-    cache.set(key, entry);
-    if (cache.size > 10) {
-      const oldest = cache.keys().next().value;
-      if (oldest) cache.delete(oldest);
-    }
-  }
-  return entry;
+  return new Map(entries);
 }
 
 /** Distance-weighted precipitation rate in each half hour, in mm/h. */

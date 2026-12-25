@@ -31,6 +31,10 @@ RouteCast bewertet beide Richtungen zum gewählten Startzeitpunkt. Die Wetterdat
 
 Die Leaflet-Karte färbt den Wind entlang der originalen GPX-Teilabschnitte. Pfeile zeigen alle 2 km die gewählte Fahrtrichtung. Der blaue Rand markiert Niederschlag gemäß den Wetter-Messpunkten.
 
+## Automatische Aktualisierung
+
+Solange RouteCast geöffnet und sichtbar ist, lädt die App zu jeder Viertelstunde die Wetterdaten neu und berechnet die Routenempfehlungen. Beim Wechsel zurück in die App holt sie eine verpasste Aktualisierung sofort nach. Um Mitternacht (Europe/Berlin) wechselt eine abgelaufene Tagesauswahl auf heute und die übliche Abfahrtszeit. Eine für heute oder später geplante Fahrt bleibt mit ihrer Uhrzeit und Routenauswahl erhalten.
+
 ## Web-Export und GitHub Pages
 
 `npm run build:web` exportiert die App nach `dist/`. Für eine Website unter einem Unterpfad lässt sich der Export zum Beispiel mit `ROUTECAST_BASE_URL=/RouteCast npm run build:web` erzeugen.

@@ -3,6 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import type { Coordinate } from '../routes';
 import { settings } from '../schedule';
 import { colors, s } from '../styles';
+import { useActiveClock, weatherPeriod } from '../useActiveClock';
 import { loadTemperature } from '../weather';
 
 const clock = new Intl.DateTimeFormat('de-DE', {
@@ -11,14 +12,9 @@ const clock = new Intl.DateTimeFormat('de-DE', {
 const degrees = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
 export default function StartConditions({ coordinate }: { coordinate: Coordinate }) {
-  const [now, setNow] = useState(Date.now);
+  const now = useActiveClock(1000);
   const [reading, setReading] = useState<{ point: Coordinate; value: number } | null>(null);
-  const quarterHour = Math.floor(now / 900_000);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const quarterHour = weatherPeriod(now);
 
   useEffect(() => {
     const controller = new AbortController();

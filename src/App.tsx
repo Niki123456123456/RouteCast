@@ -21,6 +21,7 @@ import {
 import { loadForecast, routePrecipitation } from './weather';
 import type { Forecast } from './weather';
 import { s } from './styles';
+import { useActiveClock, weatherPeriod } from './useActiveClock';
 
 const numberLabel = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const fmt = (value: number) => numberLabel.format(value);
@@ -86,7 +87,8 @@ function Planner() {
   const wide = width >= 980;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const mapOffset = useRef(0);
-  const [now, setNow] = useState(Date.now);
+  const now = useActiveClock(30_000);
+  const period = weatherPeriod(now);
   const [plan, setPlan] = useState(() => planForDay(localDay(now)));
   const planned = useDeferredValue(plan);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
@@ -98,9 +100,11 @@ function Planner() {
   const days = Array.from({ length: planDays }, (_, index) => addDays(today, index));
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(interval);
-  }, []);
+    if (plan.day < today) {
+      setPlan(planForDay(today));
+      setSelectedRouteId(null);
+    }
+  }, [plan.day, today]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,9 +112,9 @@ function Planner() {
     let active = true;
     setLoading(true);
     setFailure('');
-    loadForecast(today, controller.signal, revision > 0)
-      .then((result) => {
-        if (active) setWeather({ day: today, forecast: result.forecast });
+    loadForecast(today, controller.signal)
+      .then((forecast) => {
+        if (active) setWeather({ day: today, forecast });
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -127,7 +131,7 @@ function Planner() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [today, revision]);
+  }, [today, period, revision]);
 
   const start = timestampFor(planned.day, timeForMinute(planned.minute));
   const forecast = weather?.day === today ? weather.forecast : null;
