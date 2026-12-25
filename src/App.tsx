@@ -6,11 +6,12 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import DepartureSlider from './components/DepartureSlider';
+import StartConditions from './components/StartConditions';
 import RouteMap from './components/RouteMap';
 import WebMapLayout from './components/WebMapLayout';
 import WindChart from './components/WindChart';
 import { mapPayload } from './components/mapDocument';
-import { compareRoutes, departureAdvice, windDisplay, windKinds } from './analysis';
+import { compareRoutes, departureAdvice } from './analysis';
 import type { RouteResult } from './analysis';
 import { directionLabels, routeLength, routes } from './routes';
 import {
@@ -176,8 +177,7 @@ function Planner() {
   const renderPlanner = (wide: boolean, compact = false) => (
     <View style={[s.planner, wide && s.plannerWide]}>
       <View style={s.grow}>
-        <Text style={s.fieldLabel}>Fahrtag</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        <ScrollView accessibilityLabel="Fahrtag" horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
           contentContainerStyle={[s.dayRow, compact && s.dayRowCompact]}>
           {days.map((day) => {
             const active = day === plan.day;
@@ -222,25 +222,13 @@ function Planner() {
     </>
   );
 
-  const legend = (
-    <View style={s.legend}>
-      {[...windKinds, 'wet' as const].map((kind) => (
-        <View key={kind} style={s.legendItem}>
-          <View style={[s.legendDot, { backgroundColor: kind === 'wet' ? '#236fa5' : windDisplay[kind].color }]} />
-          <Text style={s.legendText}>{kind === 'wet' ? 'Niederschlag' : windDisplay[kind].label}</Text>
-        </View>
-      ))}
-    </View>
-  );
+  const conditions = <StartConditions coordinate={selected.route[direction][0].coordinate} />;
 
   const renderCards = (compact = false) => cards.map((item) => (
     <RouteCard key={item.route.id} item={item} selected={selected.route.id === item.route.id}
       winner={!inPast && winner?.route.id === item.route.id}
       loading={loading} compact={compact} windLimit={windLimit} onSelect={() => showMap(item.route.id)} />
   ));
-  const caption = (
-    <Text style={s.small}>Wind in 10 m Höhe · Fahrzeiten bei {speed} km/h · {settings.timezone}</Text>
-  );
   const credit = (
     <Pressable accessibilityRole="link" accessibilityLabel="Wetterdaten von Open-Meteo"
       onPress={() => void Linking.openURL('https://open-meteo.com/')}>
@@ -250,7 +238,7 @@ function Planner() {
 
   if (web) {
     return <WebMapLayout payload={payload} renderPlanner={renderPlanner} notices={notices} renderCards={renderCards}
-      legend={legend} caption={caption} credit={credit} />;
+      conditions={conditions} credit={credit} />;
   }
 
   return (
@@ -267,11 +255,11 @@ function Planner() {
               <View style={[s.map, wide && s.mapWide]}>
                 <RouteMap payload={payload} />
               </View>
-              {legend}
+              {conditions}
             </View>
             <View style={[s.routePanel, wide && s.routePanelWide]}>{renderCards()}</View>
           </View>
-          <View style={s.footer}>{caption}{credit}</View>
+          <View style={s.footer}>{credit}</View>
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -136,3 +136,18 @@ export function weatherAt(forecast: Forecast, coordinate: Coordinate, millisecon
     precipitationRate: precipitation * 4,
   };
 }
+
+export async function loadTemperature([latitude, longitude]: Coordinate, signal: AbortSignal): Promise<number> {
+  const params = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+    current: 'temperature_2m',
+    temperature_unit: 'celsius',
+  });
+  const result = await fetch(`${endpoint}?${params}`, { signal });
+  if (!result.ok) throw new Error(`Open-Meteo antwortet mit HTTP ${result.status}.`);
+  const body = await result.json();
+  const temperature = body.current?.temperature_2m;
+  if (!Number.isFinite(temperature)) throw new Error('Aktuelle Temperatur fehlt.');
+  return temperature;
+}

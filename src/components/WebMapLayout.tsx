@@ -11,15 +11,13 @@ const railGap = 16;
 const attributionSpace = 28;
 const mobileAttributionSpace = 40;
 const maxPlanningWidth = 910;
-type MobilePanel = 'legend' | 'profiles';
 
-export default function WebMapLayout({ payload, renderPlanner, notices, renderCards, legend, caption, credit }: {
+export default function WebMapLayout({ payload, renderPlanner, notices, renderCards, conditions, credit }: {
   payload: MapPayload;
   renderPlanner: (wide: boolean, compact?: boolean) => ReactNode;
   notices: ReactNode;
   renderCards: (compact?: boolean) => ReactNode[];
-  legend: ReactNode;
-  caption: ReactNode;
+  conditions: ReactNode;
   credit: ReactNode;
 }) {
   const { width } = useWindowDimensions();
@@ -29,15 +27,12 @@ export default function WebMapLayout({ payload, renderPlanner, notices, renderCa
   const planningWidth = Math.min(maxPlanningWidth, width - (desktop ? desktopPlanningLeft : gutter) - sideClearance);
   const [plannerHeight, setPlannerHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
-  const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null);
+  const [showProfiles, setShowProfiles] = useState(false);
   const top = plannerHeight + gutter;
   const bottom = bottomHeight + (desktop ? attributionSpace : mobileAttributionSpace);
   const viewport = useMemo(() => ({
     top, bottom, right: desktop ? sideClearance : 0, controlsTop: desktop ? 0 : top,
   }), [desktop, sideClearance, top, bottom]);
-  const togglePanel = (panel: MobilePanel) => {
-    setMobilePanel((current) => current === panel ? null : panel);
-  };
 
   return (
     <View style={s.screen}>
@@ -64,11 +59,11 @@ export default function WebMapLayout({ payload, renderPlanner, notices, renderCa
             {renderCards()}
           </ScrollView>
           <View
-            style={[styles.legendBox, styles.desktopLegend]}
+            style={[styles.infoBox, styles.desktopInfo]}
             onLayout={({ nativeEvent }) => setBottomHeight(Math.ceil(nativeEvent.layout.height))}
           >
-            {legend}
-            <View style={styles.credit}>{caption}{credit}</View>
+            {conditions}
+            {credit}
           </View>
         </>
       ) : (
@@ -77,15 +72,11 @@ export default function WebMapLayout({ payload, renderPlanner, notices, renderCa
           style={styles.mobileDock}
           onLayout={({ nativeEvent }) => setBottomHeight(Math.ceil(nativeEvent.layout.height))}
         >
-          {mobilePanel === 'legend' && <View style={[styles.legendBox, styles.mobileLegend]}>{legend}</View>}
-          <View style={[styles.legendBox, styles.mobileTools]}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: mobilePanel === 'legend' }}
-              style={styles.mobileAction} onPress={() => togglePanel('legend')}>
-              <Text style={s.inlineAction}>Legende {mobilePanel === 'legend' ? '▾' : '▴'}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: mobilePanel === 'profiles' }}
-              style={styles.mobileAction} onPress={() => togglePanel('profiles')}>
-              <Text style={s.inlineAction}>Windprofile {mobilePanel === 'profiles' ? '▾' : '▴'}</Text>
+          <View style={[styles.infoBox, styles.mobileTools]}>
+            {conditions}
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showProfiles }}
+              style={styles.mobileAction} onPress={() => setShowProfiles((shown) => !shown)}>
+              <Text style={s.inlineAction}>Windprofile {showProfiles ? '▾' : '▴'}</Text>
             </Pressable>
             <View style={styles.mobileAction}>{credit}</View>
           </View>
@@ -94,7 +85,7 @@ export default function WebMapLayout({ payload, renderPlanner, notices, renderCa
             contentContainerStyle={styles.carousel}
             accessibilityLabel="Routenkacheln"
           >
-            {Children.map(renderCards(mobilePanel !== 'profiles'), (card) => (
+            {Children.map(renderCards(!showProfiles), (card) => (
               <View style={{ width: Math.min(360, width - 48) }}>{card}</View>
             ))}
           </ScrollView>
@@ -108,16 +99,14 @@ const styles = StyleSheet.create({
   planning: { position: 'absolute', top: gutter, gap: 7 },
   rail: { position: 'absolute', right: gutter, top: gutter, bottom: attributionSpace, flexGrow: 0 },
   railContent: { gap: 9, paddingBottom: 8 },
-  legendBox: {
+  infoBox: {
     backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 12,
   },
-  desktopLegend: { position: 'absolute', left: gutter, bottom: attributionSpace },
+  desktopInfo: { position: 'absolute', left: gutter, bottom: attributionSpace, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, paddingVertical: 9 },
   mobileDock: { position: 'absolute', left: 0, right: 0, bottom: mobileAttributionSpace, gap: 7 },
-  mobileLegend: { alignSelf: 'flex-start', marginHorizontal: gutter },
   mobileTools: {
-    alignSelf: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: gutter, paddingHorizontal: 6,
+    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginHorizontal: gutter, paddingHorizontal: 6,
   },
   mobileAction: { paddingHorizontal: 5, justifyContent: 'center', minHeight: 36 },
   carousel: { gap: 9, paddingHorizontal: gutter, alignItems: 'flex-start' },
-  credit: { paddingHorizontal: 10, paddingBottom: 5, gap: 2 },
 });

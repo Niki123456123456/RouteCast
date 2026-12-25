@@ -27,7 +27,6 @@ export const s = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   dayRow: { flexDirection: 'row', gap: 7 },
   dayRowCompact: { gap: 4 },
-  fieldLabel: { ...heading, fontSize: 13, marginBottom: 6 },
   day: {
     minWidth: 55, minHeight: 51, paddingHorizontal: 9, paddingVertical: 5, justifyContent: 'center',
     borderWidth: 1, borderColor: colors.line, borderRadius: 9, backgroundColor: '#f8faf9', alignItems: 'center',
@@ -57,10 +56,6 @@ export const s = StyleSheet.create({
   small: body,
   map: { height: 335, backgroundColor: '#e8eee8' },
   mapWide: { height: 510 },
-  legend: { paddingHorizontal: 15, paddingVertical: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { ...body, fontSize: 11, lineHeight: 15 },
   routePanel: { gap: 9 },
   routePanelWide: { flexBasis: 390, flexShrink: 1, minWidth: 355 },
   routeCard: {
